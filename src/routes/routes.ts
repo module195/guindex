@@ -10,6 +10,7 @@ import { ConfigController } from '../controllers/config-controller.js';
 import { StreamController } from '../controllers/stream-controller.js';
 import { ConfigService } from '../services/config-service.js';
 import { RealDebridBlockedError } from '../services/realdebrid-service.js';
+import { debridBackend } from '../services/debrid.js';
 import { StreamService } from '../services/stream-service.js';
 import { publicClientIp } from '../services/client-ip.js';
 import { addonAccessKey, isPrivateMode, requestCarriesAccessKey } from '../services/access-key.js';
@@ -292,29 +293,17 @@ export function setupRoutes() {
         { debridProvider: provider },
         {}
       );
-      const resolvedProvider = debridProvider ?? 'realdebrid';
-
-      if (resolvedProvider === 'torbox' && linkType === 'webdl' && originalUrl) {
-        const directUrl = await streamController.processLinkForPlayback({
-          url: originalUrl,
-          token,
-          provider: resolvedProvider,
-          context,
-          userIp
-        });
-        redirectTo(directUrl);
-        return;
-      }
-
-      if (!magnet) {
+      const backend = debridBackend(debridProvider);
+      const webDlUrl = backend.playsHttpLinks && linkType === 'webdl' ? originalUrl : undefined;
+      if (!webDlUrl && !magnet) {
         reply.status(400).send({ error: 'Magnet link is required for this provider' });
         return;
       }
 
       const directUrl = await streamController.processLinkForPlayback({
-        magnet,
+        ...(webDlUrl ? { url: webDlUrl } : { magnet }),
         token,
-        provider: resolvedProvider,
+        provider: backend.provider,
         context,
         userIp
       });

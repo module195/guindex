@@ -77,7 +77,7 @@ test('RD espera o magnet_conversion em vez de falhar sem arquivos', async () => 
     .reply(200, { download: 'https://cdn.rd.example/M1.mkv' });
 
   const url = await new RealDebridService('token-conv').processMagnetToDirectUrl(`magnet:?xt=urn:btih:${'a'.repeat(40)}`);
-  assert.equal(url, 'https://cdn.rd.example/M1.mkv');
+  assert.deepEqual(url, { url: 'https://cdn.rd.example/M1.mkv', ready: true });
 });
 
 test('RD devolve o link assim que fica downloaded, sem a espera fixa de 5 s', async () => {
@@ -93,7 +93,7 @@ test('RD devolve o link assim que fica downloaded, sem a espera fixa de 5 s', as
 
   const started = Date.now();
   const url = await new RealDebridService('token-fast').processMagnetToDirectUrl(`magnet:?xt=urn:btih:${'b'.repeat(40)}`);
-  assert.equal(url, 'https://cdn.rd.example/M2.mkv');
+  assert.deepEqual(url, { url: 'https://cdn.rd.example/M2.mkv', ready: true });
   assert.ok(Date.now() - started < 2500, `levou ${Date.now() - started}ms`);
 });
 

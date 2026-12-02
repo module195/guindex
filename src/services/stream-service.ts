@@ -2,7 +2,7 @@
  * Stream Service
  */
 
-import type { DebridProvider } from '../models/debrid-model.js';
+import { DEFAULT_DEBRID_PROVIDER, type DebridProvider } from '../models/debrid-model.js';
 import type { SourceStream, StreamContext } from '../models/source-model.js';
 import type { StremioStream, StremioStreamBehaviorHints } from '../models/stream-model.js';
 import { LANGUAGE_FLAG_MAP, appendFilenameTag, detectReleaseLanguages } from './audio-language.js';
@@ -115,8 +115,8 @@ const LANGUAGE_DISPLAY_ALIASES: Record<string, string> = {
 interface StreamMetadataOptions {
   fallbackMagnet?: string;
   forceNotWebReady?: boolean;
-  realDebridReady?: boolean;
-  torboxReady?: boolean;
+  /** O debrid já tem o torrent (cacheado); padrão: `cached` do stream */
+  debridReady?: boolean;
   debridProvider?: DebridProvider;
   /** true quando a URL resolve via debrid (há token); padrão: qualquer URL que não seja magnet */
   viaDebrid?: boolean;
@@ -132,10 +132,8 @@ export class StreamService {
     const fallbackTitle = displayFileName || sourceStream.title || 'Unknown file';
     const displayTitle = displayFileName || sourceStream.title || fallbackTitle;
     const normalizedLanguages = StreamService.detectLanguages(sourceStream);
-    const debridProvider = options?.debridProvider ?? 'realdebrid';
-    const rdReady = options?.realDebridReady ?? sourceStream.cached ?? false;
-    const tbReady = options?.torboxReady ?? sourceStream.cached ?? false;
-    const isReady = debridProvider === 'torbox' ? tbReady : rdReady;
+    const debridProvider = options?.debridProvider ?? DEFAULT_DEBRID_PROVIDER;
+    const isReady = options?.debridReady ?? sourceStream.cached ?? false;
     const providerLabel = debridProvider === 'torbox' ? 'TB' : 'RD';
     const readyLabel =
       debridProvider === 'torbox'

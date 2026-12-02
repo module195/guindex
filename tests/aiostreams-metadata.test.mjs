@@ -220,7 +220,7 @@ const packFile = {
 test('A1: behaviorHints leva seeders, indexer, publishDate, pasta, service e cached', () => {
   const meta = StreamService.createStreamMetadata(packFile, 'https://guindex.example/resolve/abc', {
     debridProvider: 'realdebrid',
-    realDebridReady: true,
+    debridReady: true,
     viaDebrid: true,
   });
   const hints = meta.behaviorHints;
@@ -237,7 +237,7 @@ test('A1: behaviorHints leva seeders, indexer, publishDate, pasta, service e cac
 test('A1: TorBox não pronto anuncia service torbox e cached false', () => {
   const meta = StreamService.createStreamMetadata(packFile, 'https://guindex.example/resolve/abc', {
     debridProvider: 'torbox',
-    torboxReady: false,
+    debridReady: false,
     viaDebrid: true,
   });
   assert.equal(meta.behaviorHints.service, 'torbox');
@@ -283,7 +283,7 @@ test('B3: sem token o nome não leva [RD] nem [TB]', () => {
 
   const withToken = StreamService.createStreamMetadata(packFile, 'https://guindex.example/resolve/abc', {
     debridProvider: 'realdebrid',
-    realDebridReady: true,
+    debridReady: true,
     viaDebrid: true,
   });
   assert.ok(withToken.name.startsWith('[RD+] GuIndex'), withToken.name);
@@ -307,7 +307,7 @@ test('fluxo: Tropa de Elite sai só com 🇧🇷 e filename = dn + PT-BR', () =>
   const source = mapTorrent(tropaDeElite);
   const meta = StreamService.createStreamMetadata(source, 'https://guindex.example/resolve/abc', {
     debridProvider: 'realdebrid',
-    realDebridReady: true,
+    debridReady: true,
     viaDebrid: true,
   });
 
@@ -356,7 +356,7 @@ test('B2: pack sem files[] não ganha fileIdx chutado', () => {
 // --- Melhorias do formatter (relatório "formatter do AIOStreams") -------------
 
 const resolveUrl = 'https://guindex.example/resolve/abc';
-const rdOptions = { debridProvider: 'realdebrid', realDebridReady: true, viaDebrid: true };
+const rdOptions = { debridProvider: 'realdebrid', debridReady: true, viaDebrid: true };
 
 const dunaLegendado = {
   title: 'Duna Parte Dois 2024 2160p WEB-DL HDR10 x265 Legendado (eng)',

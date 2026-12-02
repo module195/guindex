@@ -14,6 +14,7 @@ import { ConfigService } from './config-service.js';
 import { magnetHexHash } from '../utils/btih.js';
 import { parsePositiveInt } from '../utils/env.js';
 import type { StreamContext } from '../models/source-model.js';
+import type { DirectLink } from '../models/debrid-model.js';
 import { TorboxClient, type TorboxFile, type TorboxTorrent, type TorboxWebDl } from './torbox-client.js';
 import { timedSleep } from './playback-timing.js';
 import { BoundedMap } from '../utils/bounded-map.js';
@@ -67,9 +68,7 @@ function isLibraryReady(torrent: TorboxTorrent): boolean {
   return torrent.download_state === 'cached' || torrent.download_state === 'completed';
 }
 
-export interface TorboxDirectResult {
-  url: string;
-  ready: boolean;
+export interface TorboxDirectResult extends DirectLink {
   fileName?: string;
   size?: number;
 }

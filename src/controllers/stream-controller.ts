@@ -8,8 +8,8 @@ import { BoundedMap } from '../utils/bounded-map.js';
 import { buildResolveUrl } from '../utils/resolve-url.js';
 import { btihToHex, magnetInfoHash, streamInfoHash } from '../utils/btih.js';
 import type { SourceStream, StreamContext } from '../models/source-model.js';
-import type { DebridProvider } from '../models/debrid-model.js';
-import { RealDebridService } from '../services/realdebrid-service.js';
+import { DEFAULT_DEBRID_PROVIDER, type DebridProvider } from '../models/debrid-model.js';
+import { debridBackend, tokensFor } from '../services/debrid.js';
 import { SourceService } from '../services/source-service.js';
 import { StreamService } from '../services/stream-service.js';
 import { ConfigService } from '../services/config-service.js';
@@ -32,6 +32,11 @@ import {
 // o TorBox lento, a resposta sai sem o selo e a consulta termina em segundo plano.
 // Folga, no fim do orçamento, para montar a resposta depois dessa espera.
 const DEBRID_SAFETY_MS = 200;
+
+/** O stream já está no debrid (selo RD+ ou TB+). */
+function isDebridReady(stream: StremioStream): boolean {
+  return Boolean(stream.behaviorHints?.realDebridReady || stream.behaviorHints?.torboxReady);
+}
 
 /** Resolve `true` se a promise terminar dentro de `ms`, `false` se o prazo vencer antes. */
 export async function finishesWithin(promise: Promise<unknown>, ms: number): Promise<boolean> {
@@ -129,7 +134,7 @@ export class StreamController {
   /** Respostas que o multi atrasado já deixou desatualizadas ao sair */
   private static outdatedResponses = new WeakSet<StreamResponse>();
   /** hash + contexto de cada stream entregue, para reaplicar o filtro de bloqueio do RD no cache */
-  private static streamOrigins = new WeakMap<StremioStream, { hash: string; context?: StreamContext }>();
+  private static streamOrigins = new WeakMap<StremioStream, { provider: DebridProvider; hash: string; context?: StreamContext }>();
   /** Respostas montadas sem a checagem de cache do debrid completa */
   private static partialResponses = new WeakSet<StreamResponse>();
   /** Vazias limpas, guardadas pelo cache negativo */
@@ -416,7 +421,7 @@ export class StreamController {
   private withoutBlocked(response: StreamResponse): StreamResponse {
     const streams = response.streams.filter((stream) => {
       const origin = StreamController.streamOrigins.get(stream);
-      return !origin || !RealDebridService.isBlocked(origin.hash, origin.context);
+      return !origin || !debridBackend(origin.provider).isBlocked(origin.hash, origin.context);
     });
     if (streams.length === response.streams.length) return response;
     const filtered = { streams };
@@ -457,8 +462,7 @@ export class StreamController {
       const fetchOptions = selectedToken
         ? {
             debridProvider: selectedProvider,
-            realdebridToken: selectedProvider === 'realdebrid' ? selectedToken : undefined,
-            torboxToken: selectedProvider === 'torbox' ? selectedToken : undefined,
+            ...tokensFor(selectedProvider ?? DEFAULT_DEBRID_PROVIDER, selectedToken),
             forceFresh
           }
         : forceFresh
@@ -526,14 +530,14 @@ export class StreamController {
    */
   private applyKnownAvailability(sources: ResponseSources): void {
     if (!sources.token) return;
-    const account = sources.provider === 'torbox' ? undefined : RealDebridService.knownAccountTorrents(sources.token);
-    if (sources.provider !== 'torbox' && !account) return;
+    const known = debridBackend(sources.provider).knownAvailability(sources.token);
+    if (!known) return;
     for (const stream of sources.streams) {
       if (stream.cached !== undefined) continue;
       const hash = streamInfoHash(stream);
       if (!hash) continue;
-      const known = account ? account.has(hash) : TorboxService.knownAvailability(hash);
-      if (known !== undefined) stream.cached = known;
+      const isCached = known(hash);
+      if (isCached !== undefined) stream.cached = isCached;
     }
   }
 
@@ -543,7 +547,8 @@ export class StreamController {
    * guardados para remontá-la quando o debrid responder.
    */
   private formatResponse(sources: ResponseSources): StreamResponse {
-    const { streams: processableStreams, provider: selectedProvider, token: selectedToken, extra } = sources;
+    const { streams: processableStreams, token: selectedToken, extra } = sources;
+    const backend = debridBackend(sources.provider);
 
     // Hash sem resposta do debrid (prazo vencido ou consulta com erro): a resposta
     // não é a definitiva.
@@ -567,11 +572,9 @@ export class StreamController {
 
         const commonOptions = {
           fallbackMagnet: magnet,
-          forceNotWebReady:
-            selectedProvider === 'torbox' ? false : !isCached || !selectedToken,
-          realDebridReady: selectedProvider === 'realdebrid' ? isCached : undefined,
-          torboxReady: selectedProvider === 'torbox' ? isCached : undefined,
-          debridProvider: selectedProvider ?? 'realdebrid',
+          forceNotWebReady: !isCached || !selectedToken,
+          debridReady: isCached,
+          debridProvider: backend.provider,
           viaDebrid: Boolean(selectedToken)
         };
 
@@ -581,13 +584,13 @@ export class StreamController {
           return StreamService.createStreamMetadata(stream, url, commonOptions);
         }
 
-        if (selectedProvider !== 'torbox' && !magnet) {
+        if (!backend.playsHttpLinks && !magnet) {
           console.debug(`[GuIndex] ⏭️ Ignorando stream incompatível sem magnet: ${stream.name ?? stream.title}`);
           return undefined;
         }
 
-        const hash = selectedProvider !== 'torbox' ? streamInfoHash(stream) : undefined;
-        if (hash && RealDebridService.isBlocked(hash, stream.context)) {
+        const hash = streamInfoHash(stream);
+        if (hash && backend.isBlocked(hash, stream.context)) {
           blockedCount++;
           return undefined;
         }
@@ -596,7 +599,7 @@ export class StreamController {
           base: this.config.baseUrlIsFallback && extra?.requestBaseUrl ? extra.requestBaseUrl : this.resolveBaseUrl,
           token: selectedToken,
           magnet,
-          provider: selectedProvider,
+          provider: backend.provider,
           context: stream.context,
           linkType: isHttpStream ? 'webdl' : 'torrent',
           originalUrl: isHttpStream ? stream.url : undefined
@@ -604,7 +607,7 @@ export class StreamController {
 
         const meta = StreamService.createStreamMetadata(stream, resolveUrl, commonOptions);
         if (hash) {
-          StreamController.streamOrigins.set(meta, { hash, context: stream.context });
+          StreamController.streamOrigins.set(meta, { provider: backend.provider, hash, context: stream.context });
         }
         return meta;
       })
@@ -614,12 +617,11 @@ export class StreamController {
       console.info(`[GuIndex] 🚫 ${blockedCount} streams escondidos: arquivo bloqueado pelo Real-Debrid (infringing_file)`);
     }
 
-    // Sort and limit for TorBox to keep JSON lean
-    if (selectedProvider === 'torbox') {
+    if (backend.trimsResponse) {
       streamMetadata = streamMetadata
         .sort((a, b) => {
-          const aReady = a.behaviorHints?.torboxReady ? 1 : 0;
-          const bReady = b.behaviorHints?.torboxReady ? 1 : 0;
+          const aReady = isDebridReady(a) ? 1 : 0;
+          const bReady = isDebridReady(b) ? 1 : 0;
           if (aReady !== bReady) return bReady - aReady;
           const aSize = (a.behaviorHints as any)?.videoSize ?? 0;
           const bSize = (b.behaviorHints as any)?.videoSize ?? 0;
@@ -629,8 +631,8 @@ export class StreamController {
     }
 
     streamMetadata.sort((a, b) => {
-      const aReady = a.behaviorHints?.realDebridReady || a.behaviorHints?.torboxReady ? 1 : 0;
-      const bReady = b.behaviorHints?.realDebridReady || b.behaviorHints?.torboxReady ? 1 : 0;
+      const aReady = isDebridReady(a) ? 1 : 0;
+      const bReady = isDebridReady(b) ? 1 : 0;
       return bReady - aReady;
     });
 
@@ -732,28 +734,11 @@ export class StreamController {
     context?: StreamContext;
     userIp?: string;
   }): Promise<{ url: string; ready: boolean }> {
-    const { magnet, url, token, provider, context, userIp } = params;
-
+    const { provider, ...request } = params;
     try {
       console.debug(`Processing link for playback via ${provider}`);
-
-      if (provider === 'torbox') {
-        const service = new TorboxService(token, { userIp });
-        if (url && !magnet) {
-          const result = await service.processWebDlToDirectUrl(url, context);
-          return { url: result.url, ready: result.ready };
-        }
-        if (!magnet) throw new Error('Magnet is required for torrent playback');
-        const result = await service.processMagnetToDirectUrl(magnet, context);
-        return { url: result.url, ready: result.ready };
-      }
-
-      // RealDebrid only supports torrents here
-      if (!magnet) {
-        throw new Error('Magnet is required for Real-Debrid playback');
-      }
-      const directUrl = await new RealDebridService(token).processMagnetToDirectUrl(magnet, context);
-      return { url: directUrl, ready: !directUrl.includes('/placeholder/') };
+      const { url, ready } = await debridBackend(provider).resolvePlayback(request);
+      return { url, ready };
     } catch (error) {
       console.error(`Failed to process link for playback: ${error instanceof Error ? error.message : 'Unknown error'}`);
       throw error;
@@ -817,29 +802,19 @@ export class StreamController {
       return;
     }
 
-    let cachedHashes = new Set<string>();
-    let unknownHashes = new Set<string>();
-    if (provider === 'torbox') {
-      // Cada resposta vale assim que chega: um hash lento (ou numa consulta presa)
-      // não apaga o selo dos que o TorBox já respondeu.
-      ({ cached: cachedHashes, unknown: unknownHashes } = await TorboxService.checkCachedInfoHashes(
-        [...pendingHashes.keys()],
-        token,
-        (hash, isCached) => {
-          for (const stream of pendingHashes.get(hash) ?? []) stream.cached = isCached;
-        }
-      ));
-    } else {
-      const found = await RealDebridService.checkCachedInfoHashes([...pendingHashes.keys()], token);
-      // Lista da conta sem resposta: os streams ficam sem resposta, não como "não cacheados"
-      if (!found) return;
-      cachedHashes = found;
-    }
+    // Cada resposta vale assim que chega: um hash lento (ou numa consulta presa)
+    // não apaga o selo dos que o debrid já respondeu.
+    const check = await debridBackend(provider).checkCached([...pendingHashes.keys()], token, (hash, isCached) => {
+      for (const stream of pendingHashes.get(hash) ?? []) stream.cached = isCached;
+    });
+    // Sem resposta (lista da conta do RD indisponível): os streams ficam sem
+    // resposta, não como "não cacheados"
+    if (!check) return;
 
     for (const [hash, relatedStreams] of pendingHashes.entries()) {
       // Consulta com erro: fica sem resposta (undefined), não como "não cacheado"
-      if (unknownHashes.has(hash)) continue;
-      const isCached = cachedHashes.has(hash);
+      if (check.unknown.has(hash)) continue;
+      const isCached = check.cached.has(hash);
       for (const stream of relatedStreams) {
         stream.cached = isCached;
       }
@@ -856,7 +831,7 @@ export class StreamController {
     linkType?: 'torrent' | 'webdl';
   }): string {
     const { token, magnet, originalUrl, context, provider, linkType } = params;
-    return buildResolveUrl(params.base, provider ?? 'realdebrid', token, {
+    return buildResolveUrl(params.base, provider ?? DEFAULT_DEBRID_PROVIDER, token, {
       magnet,
       url: originalUrl,
       linkType,

@@ -17,6 +17,7 @@ import { ConfigService } from './config-service.js';
 import { timeStep, timedSleep } from './playback-timing.js';
 import type { TorrentInfo, MagnetResponse, UnrestrictResponse } from '../models/realdebrid-model.js';
 import type { StreamContext } from '../models/source-model.js';
+import type { DirectLink } from '../models/debrid-model.js';
 import { BoundedMap } from '../utils/bounded-map.js';
 import { debridApiToken } from './access-key.js';
 import { magnetHexHash } from '../utils/btih.js';
@@ -341,7 +342,7 @@ export class RealDebridService {
 
   // ── Magnet → Direct URL ─────────────────────────────────────────────────
 
-  async processMagnetToDirectUrl(magnet: string, context?: StreamContext): Promise<string> {
+  async processMagnetToDirectUrl(magnet: string, context?: StreamContext): Promise<DirectLink> {
     const hash = magnetHexHash(magnet);
     if (hash && RealDebridService.isBlocked(hash, context)) {
       throw new RealDebridBlockedError(`Real-Debrid já recusou este arquivo (infringing_file): ${hash}`);
@@ -357,7 +358,7 @@ export class RealDebridService {
     }
   }
 
-  private async resolveMagnet(magnet: string, context?: StreamContext): Promise<string> {
+  private async resolveMagnet(magnet: string, context?: StreamContext): Promise<DirectLink> {
     // Stream cacheado = torrent já baixado na conta. Reaproveitar evita uma
     // entrada nova na conta a cada play.
     const reused = await this.tryExistingTorrent(magnet, context).catch((error) => {
@@ -368,7 +369,7 @@ export class RealDebridService {
       return undefined;
     });
     if (reused) {
-      return reused;
+      return { url: reused, ready: true };
     }
 
     const { id: torrentId } = await this.addMagnet(magnet);
@@ -401,11 +402,11 @@ export class RealDebridService {
       currentInfo = await this.getTorrentInfo(torrentId);
     }
     if (currentInfo.status === 'downloaded') {
-      return await this.getDirectDownloadUrl(torrentId, currentInfo);
+      return { url: await this.getDirectDownloadUrl(torrentId, currentInfo), ready: true };
     }
 
-    // Still not ready, return placeholder video URL
-    return this.createPlaceholderUrl(torrentId);
+    // Ainda baixando: vídeo de espera
+    return { url: this.placeholderUrl(), ready: false };
   }
 
   /**
@@ -475,7 +476,7 @@ export class RealDebridService {
     return download;
   }
 
-  private createPlaceholderUrl(torrentId: string): string {
+  private placeholderUrl(): string {
     const config = ConfigService.loadConfig();
     return `${config.baseUrl}/placeholder/downloading.mp4`;
   }

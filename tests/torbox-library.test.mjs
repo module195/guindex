@@ -132,7 +132,7 @@ test('item da conta que casa com o título vira stream cacheado; o que a busca t
 
   const meta = StreamService.createStreamMetadata(fromLibrary, 'https://x.invalid/resolve', {
     debridProvider: 'torbox',
-    torboxReady: true,
+    debridReady: true,
     viaDebrid: true,
   });
   assert.match(meta.title, /🗃️ Já está na sua TorBox/);
@@ -140,7 +140,7 @@ test('item da conta que casa com o título vira stream cacheado; o que a busca t
   assert.equal(meta.behaviorHints.indexer, 'Library TB', '{stream.indexer} do AIOStreams mostra o Library');
   const fromSearch = StreamService.createStreamMetadata(byHash.get(HASH), 'https://x.invalid/resolve', {
     debridProvider: 'torbox',
-    torboxReady: true,
+    debridReady: true,
     viaDebrid: true,
   });
   assert.notEqual(fromSearch.behaviorHints.indexer, 'Library TB', 'achado pela busca mantém o site como indexer');
