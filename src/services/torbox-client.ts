@@ -205,11 +205,9 @@ export class TorboxClient {
   }
 
   async requestDownloadLink(params: { torrentId: number; fileId?: number; userIp?: string }): Promise<string> {
-    return timeStep('requestdl', () => this.fetchDownloadLink(params));
-  }
-
-  private fetchDownloadLink(params: { torrentId: number; fileId?: number; userIp?: string }): Promise<string> {
-    return this.fetchLink('requestDownloadLink', '/v1/api/torrents/requestdl', 'torrent_id', params.torrentId, params);
+    return timeStep('requestdl', () =>
+      this.fetchLink('requestDownloadLink', '/v1/api/torrents/requestdl', 'torrent_id', params.torrentId, params)
+    );
   }
 
   async createWebDl(link: string, name?: string): Promise<{ webdownload_id: number; hash: string }> {
@@ -227,11 +225,9 @@ export class TorboxClient {
   }
 
   async requestWebDlLink(params: { webId: number; fileId?: number; userIp?: string }): Promise<string> {
-    return timeStep('requestdl', () => this.fetchWebDlLink(params));
-  }
-
-  private fetchWebDlLink(params: { webId: number; fileId?: number; userIp?: string }): Promise<string> {
-    return this.fetchLink('requestWebDlLink', '/v1/api/webdl/requestdl', 'web_id', params.webId, params);
+    return timeStep('requestdl', () =>
+      this.fetchLink('requestWebDlLink', '/v1/api/webdl/requestdl', 'web_id', params.webId, params)
+    );
   }
 
   /**

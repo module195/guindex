@@ -71,13 +71,13 @@ function realDebridError(prefix: string, statusCode: number, body: string): Erro
 }
 
 export class RealDebridService {
+  private static readonly ACCOUNT_TORRENTS_LIMIT = 2500;
   /**
+   * Hashes baixados na conta, em minúsculas → id do torrent ('' se o RD não mandou).
    * O Real-Debrid desativou /torrents/instantAvailability em nov/2024 (error_code 37,
    * "disabled_endpoint") e não há substituto público. O único sinal confiável que resta
    * é a lista de torrents da própria conta: hash com status "downloaded" toca na hora.
    */
-  private static readonly ACCOUNT_TORRENTS_LIMIT = 2500;
-  /** Hashes baixados na conta, em minúsculas → id do torrent ('' se o RD não mandou) */
   private static accountHashesCache = new TokenCache<Map<string, string>>(2 * 60 * 1000);
   /** Após 401/403 em /torrents, pausa novas chamadas por este período */
   private static readonly ACCOUNT_TORRENTS_DISABLE_MS = parseNonNegativeInt(
