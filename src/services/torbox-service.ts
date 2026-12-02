@@ -12,6 +12,7 @@
 
 import { ConfigService } from './config-service.js';
 import { magnetHexHash } from '../utils/btih.js';
+import { parsePositiveInt } from '../utils/env.js';
 import type { StreamContext } from '../models/source-model.js';
 import { TorboxClient, type TorboxFile, type TorboxTorrent, type TorboxWebDl } from './torbox-client.js';
 import { timedSleep } from './playback-timing.js';
@@ -46,10 +47,7 @@ export interface TorboxAvailability {
 // Timeout da consulta ao checkcached. Fica bem acima do que o /stream espera por
 // ela: quem pediu desiste no próprio prazo, e a consulta termina em segundo plano
 // e enche o cache de disponibilidade para o próximo pedido.
-const CHECK_CACHED_TIMEOUT_MS = (() => {
-  const parsed = Number.parseInt(process.env.TORBOX_CHECKCACHED_TIMEOUT_MS ?? '', 10);
-  return Number.isFinite(parsed) && parsed > 0 ? parsed : 15_000;
-})();
+const CHECK_CACHED_TIMEOUT_MS = parsePositiveInt(process.env.TORBOX_CHECKCACHED_TIMEOUT_MS, 15_000);
 
 /** Lista da conta: hash minúsculo → id (para reaproveitar no play) e os itens crus (biblioteca). */
 interface AccountSnapshot {

@@ -11,7 +11,7 @@ import type { TorboxTorrent } from './torbox-client.js';
 import { TorboxService } from './torbox-service.js';
 import { TorrentParser } from './torrent-parser.js';
 import { isVideoFile } from './file-selection.js';
-import { parseBoolean, parseNonNegativeInt, readEnv } from './torrent-indexer-shared.js';
+import { parseBoolean, parseNonNegativeInt, readEnv } from '../utils/env.js';
 
 export const LIBRARY_ID_PREFIX = 'gdxlib:';
 export const LIBRARY_CATALOG_ID = 'guindex.torbox.library';

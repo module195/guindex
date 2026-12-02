@@ -1,3 +1,4 @@
+import { parseNonNegativeInt, parsePositiveInt } from '../utils/env.js';
 import { AsyncLocalStorage } from 'node:async_hooks';
 
 /**
@@ -155,16 +156,6 @@ export interface FallbackSearchOptions {
   excludeNamesWithYear?: boolean;
 }
 
-export const parsePositiveInt = (value: string | undefined, fallback: number): number => {
-  const parsed = Number(value);
-  return Number.isFinite(parsed) && parsed > 0 ? Math.floor(parsed) : fallback;
-};
-
-export const parseNonNegativeInt = (value: string | undefined, fallback: number): number => {
-  const parsed = Number(value);
-  return Number.isFinite(parsed) && parsed >= 0 ? Math.floor(parsed) : fallback;
-};
-
 export const normalizeIndexerValue = (value: string): string =>
   value
     .normalize('NFD')
@@ -186,26 +177,6 @@ export const parseCsvSet = (value: string | undefined, defaults: string[] = []):
   return out;
 };
 
-export const parseBoolean = (value: string | undefined, fallback: boolean): boolean => {
-  if (value === undefined) return fallback;
-  const normalized = value.trim().toLowerCase();
-  if (['1', 'true', 'yes', 'on'].includes(normalized)) return true;
-  if (['0', 'false', 'no', 'off'].includes(normalized)) return false;
-  return fallback;
-};
-
-export const readEnv = (primary: string, legacy?: string): string | undefined => {
-  const primaryValue = process.env[primary];
-  if (primaryValue !== undefined) {
-    return primaryValue;
-  }
-
-  if (legacy) {
-    return process.env[legacy];
-  }
-
-  return undefined;
-};
 
 export const MAX_STREAMS = 240;
 export const MAX_TEXT_QUERIES = 12;

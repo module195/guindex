@@ -7,6 +7,8 @@ import { BaseSourceProvider, type SourceFetchOptions } from './base-source-provi
 import type { SourceStream } from '../models/source-model.js';
 import { DEBRID_MARGIN_MS, REQUEST_BUDGET_MS } from './torrent-indexer-shared.js';
 import { readJsonCapped } from '../utils/read-capped.js';
+import { parsePositiveInt } from '../utils/env.js';
+import { streamInfoHash } from '../utils/btih.js';
 
 /** Tetos da resposta de um addon externo, aplicados antes da normalização síncrona. */
 const ADDON_MAX_BODY_BYTES = 2 * 1024 * 1024;
@@ -63,11 +65,6 @@ const LANGUAGE_ALIASES: Record<string, string> = {
   russian: 'Russian',
   russo: 'Russian',
   hindi: 'Hindi',
-};
-
-const parsePositiveInt = (value: string | undefined, fallback: number): number => {
-  const parsed = Number.parseInt(value ?? '', 10);
-  return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
 };
 
 // Padrão: o mesmo prazo da busca do GuIndex (orçamento do pedido menos a margem
@@ -491,13 +488,9 @@ function pickInfoHash(
   url: string | undefined,
   bingeGroup: string | undefined
 ): string | undefined {
-  if (existing && existing.trim()) {
-    return existing.trim().toLowerCase();
-  }
-
-  const magnetHash = extractInfoHashFromMagnet(magnet ?? url);
-  if (magnetHash) {
-    return magnetHash.toLowerCase();
+  const hash = streamInfoHash({ infoHash: existing, magnet, url });
+  if (hash) {
+    return hash;
   }
 
   if (bingeGroup) {
@@ -509,13 +502,6 @@ function pickInfoHash(
   }
 
   return undefined;
-}
-
-function extractInfoHashFromMagnet(candidate?: string): string | undefined {
-  if (!candidate) return undefined;
-  if (!candidate.startsWith('magnet:')) return undefined;
-  const match = candidate.match(/xt=urn:btih:([^&]+)/i);
-  return match?.[1];
 }
 
 function pickLanguages(existing: string[] | undefined, lines: string[]): string[] {

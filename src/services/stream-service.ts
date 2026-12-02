@@ -6,6 +6,7 @@ import type { DebridProvider } from '../models/debrid-model.js';
 import type { SourceStream, StreamContext } from '../models/source-model.js';
 import type { StremioStream, StremioStreamBehaviorHints } from '../models/stream-model.js';
 import { appendFilenameTag, detectReleaseLanguages } from './audio-language.js';
+import { streamInfoHash } from '../utils/btih.js';
 
 /** Limite de trackers por stream: o bastante para achar peers sem inchar a resposta */
 const MAX_STREAM_TRACKERS = 15;
@@ -204,7 +205,7 @@ export class StreamService {
       metadata.title = `${formattedTitle}\n\n${richInfo.join('\n')}`;
     }
 
-    const infoHash = StreamService.extractInfoHash(sourceStream);
+    const infoHash = streamInfoHash(sourceStream);
     // Também no link de resolve do debrid: o AIOStreams deduplica por hash:fileIdx e o
     // Reconfigure Service só atua em streams debrid com infoHash.
     if (infoHash) {
@@ -453,19 +454,6 @@ export class StreamService {
     }
     for (const tracker of stream.trackers ?? []) add(tracker);
     return [...trackers.map((tracker) => `tracker:${tracker}`), `dht:${infoHash}`];
-  }
-
-  private static extractInfoHash(stream: SourceStream): string | undefined {
-    if (typeof stream.infoHash === 'string' && stream.infoHash.trim()) {
-      return stream.infoHash.trim().toLowerCase();
-    }
-
-    const magnet = stream.magnet || (stream.url?.startsWith('magnet:') ? stream.url : undefined);
-    if (!magnet) return undefined;
-
-    const match = magnet.match(/xt=urn:btih:([^&]+)/i);
-    if (!match?.[1]) return undefined;
-    return match[1].trim().toLowerCase();
   }
 
   private static sanitizeGroup(group?: string): string | undefined {

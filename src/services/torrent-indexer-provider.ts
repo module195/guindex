@@ -24,12 +24,9 @@ import type {
   FallbackSearchOptions,
   MatchContext,
 } from './torrent-indexer-shared.js';
+import { parseBoolean, parseNonNegativeInt, parsePositiveInt, readEnv } from '../utils/env.js';
 import {
-  parsePositiveInt,
-  parseNonNegativeInt,
   parseCsvSet,
-  parseBoolean,
-  readEnv,
   MAX_STREAMS,
   MAX_TEXT_QUERIES,
   MAX_COLLECT_PER_SOURCE,

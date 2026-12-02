@@ -20,6 +20,7 @@ import type { StreamContext } from '../models/source-model.js';
 import { BoundedMap } from '../utils/bounded-map.js';
 import { debridApiToken } from './access-key.js';
 import { magnetHexHash } from '../utils/btih.js';
+import { parseNonNegativeInt } from '../utils/env.js';
 import { selectBestFile } from './file-selection.js';
 
 interface AccountTorrent {
@@ -73,11 +74,6 @@ function realDebridError(prefix: string, statusCode: number, body: string): Erro
   return new Error(message);
 }
 
-/** Extrai o btih (hex, minúsculo) de um magnet; base32 é convertido. */
-function magnetHash(magnet: string): string | undefined {
-  return magnetHexHash(magnet);
-}
-
 export class RealDebridService {
   /**
    * O Real-Debrid desativou /torrents/instantAvailability em nov/2024 (error_code 37,
@@ -90,22 +86,18 @@ export class RealDebridService {
   private static accountHashesCache = new BoundedMap<string, AccountHashesCacheEntry>(500);
   private static accountHashesInFlight = new Map<string, Promise<Map<string, string> | undefined>>();
   /** Após 401/403 em /torrents, pausa novas chamadas por este período */
-  private static readonly ACCOUNT_TORRENTS_DISABLE_MS = (() => {
-    const parsed = Number.parseInt(process.env.RD_ACCOUNT_TORRENTS_DISABLE_MS ?? '', 10);
-    return Number.isFinite(parsed) && parsed >= 0 ? parsed : 10 * 60 * 1000;
-  })();
+  private static readonly ACCOUNT_TORRENTS_DISABLE_MS = parseNonNegativeInt(
+    process.env.RD_ACCOUNT_TORRENTS_DISABLE_MS,
+    10 * 60 * 1000
+  );
   /** Chave = token; com teto, porque 401/403 vem também de tokens inventados por anônimos */
   private static accountTorrentsDisabledUntil = new BoundedMap<string, number>(500);
   /**
    * Arquivos que o RD recusou com infringing_file. O bloqueio vale para o
    * conteúdo, não para a conta, então a chave é hash + episódio, sem token.
    */
-  private static readonly BLOCKED_TTL_MS = (() => {
-    const parsed = Number.parseInt(process.env.RD_BLOCKED_TTL_MS ?? '', 10);
-    return Number.isFinite(parsed) && parsed >= 0 ? parsed : 24 * 60 * 60 * 1000;
-  })();
-  private static readonly BLOCKED_MAX_ENTRIES = 5000;
-  private static blockedFiles = new Map<string, number>();
+  private static readonly BLOCKED_TTL_MS = parseNonNegativeInt(process.env.RD_BLOCKED_TTL_MS, 24 * 60 * 60 * 1000);
+  private static blockedFiles = new BoundedMap<string, number>(5000);
 
   private static blockedKey(hash: string, context?: StreamContext): string {
     const episode = context?.season !== undefined && context?.episode !== undefined
@@ -131,12 +123,6 @@ export class RealDebridService {
   static markBlocked(hash: string, context?: StreamContext): void {
     if (this.BLOCKED_TTL_MS === 0) {
       return;
-    }
-    if (this.blockedFiles.size >= this.BLOCKED_MAX_ENTRIES) {
-      const oldest = this.blockedFiles.keys().next().value;
-      if (oldest !== undefined) {
-        this.blockedFiles.delete(oldest);
-      }
     }
     this.blockedFiles.set(this.blockedKey(hash, context), Date.now() + this.BLOCKED_TTL_MS);
   }
@@ -355,7 +341,7 @@ export class RealDebridService {
   // ── Magnet → Direct URL ─────────────────────────────────────────────────
 
   async processMagnetToDirectUrl(magnet: string, context?: StreamContext): Promise<string> {
-    const hash = magnetHash(magnet);
+    const hash = magnetHexHash(magnet);
     if (hash && RealDebridService.isBlocked(hash, context)) {
       throw new RealDebridBlockedError(`Real-Debrid já recusou este arquivo (infringing_file): ${hash}`);
     }
@@ -443,7 +429,7 @@ export class RealDebridService {
    * está entre os selecionados. Senão devolve undefined e o fluxo normal segue.
    */
   private async tryExistingTorrent(magnet: string, context?: StreamContext): Promise<string | undefined> {
-    const hash = magnetHash(magnet);
+    const hash = magnetHexHash(magnet);
     if (!hash) {
       return undefined;
     }

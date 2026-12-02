@@ -6,16 +6,13 @@ import type { SourceStream } from '../models/source-model.js';
 import { SOURCES } from '../config/sources.js';
 import type { SourceFetchOptions } from './base-source-provider.js';
 import { prefetchDebridAvailability } from './debrid-prefetch.js';
+import { parseNonNegativeInt } from '../utils/env.js';
 import { REQUEST_BUDGET_MS, noteIncompleteSearch } from './torrent-indexer-shared.js';
 
 // Timeout por provedor (ms). Padrão: o orçamento do pedido
 // (TORRENT_INDEXER_REQUEST_BUDGET_MS), para uma fonte lenta não segurar as
 // outras no Promise.all. 0 = sem timeout.
-export const SOURCE_TIMEOUT_MS = (() => {
-  const parsed = Number.parseInt(process.env.SOURCE_TIMEOUT_MS ?? '', 10);
-  if (Number.isFinite(parsed) && parsed >= 0) return parsed;
-  return REQUEST_BUDGET_MS;
-})();
+export const SOURCE_TIMEOUT_MS = parseNonNegativeInt(process.env.SOURCE_TIMEOUT_MS, REQUEST_BUDGET_MS);
 
 function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {
   if (ms <= 0) return promise;
@@ -31,11 +28,7 @@ function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise
 // Janela para as outras fontes depois que a principal (GuIndex) responde com
 // streams. Antes, o Promise.all esperava a mais lenta (o addon externo, até o
 // timeout dele): o GuIndex pronto em 1 s saía em 6,5 s. 0 = espera todas.
-export const SOURCE_GRACE_MS = (() => {
-  const parsed = Number.parseInt(process.env.SOURCE_GRACE_MS ?? '', 10);
-  if (Number.isFinite(parsed) && parsed >= 0) return parsed;
-  return 1000;
-})();
+export const SOURCE_GRACE_MS = parseNonNegativeInt(process.env.SOURCE_GRACE_MS, 1000);
 
 type SourceResult = { source: string; streams: SourceStream[] };
 

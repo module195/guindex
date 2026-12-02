@@ -6,6 +6,7 @@
 import type { SourceStream } from '../models/source-model.js';
 import { detectReleaseLanguages, languagesFromAudioValues, reconcileAudioWithRelease, stripAudioSuffix } from './audio-language.js';
 import { episodesInName } from '../utils/episode-chain.js';
+import { magnetInfoHash, streamInfoHash } from '../utils/btih.js';
 import type {
   ParsedIdInfo,
   CinemetaMeta,
@@ -84,18 +85,7 @@ export class TorrentParser {
   }
 
   getStreamInfoHash(stream: SourceStream): string | undefined {
-    if (typeof stream.infoHash === 'string' && stream.infoHash.trim()) {
-      return stream.infoHash.trim().toLowerCase();
-    }
-
-    if (typeof stream.magnet === 'string' && stream.magnet.startsWith('magnet:')) {
-      const extracted = this.extractInfoHash(stream.magnet);
-      if (extracted) {
-        return extracted.toLowerCase();
-      }
-    }
-
-    return undefined;
+    return streamInfoHash(stream);
   }
 
   applyDebridBadge(stream: SourceStream, provider: 'realdebrid' | 'torbox'): void {
@@ -1963,8 +1953,7 @@ export class TorrentParser {
   }
 
   extractInfoHash(magnet: string): string | undefined {
-    const match = magnet.match(/btih:([^&]+)/i);
-    return match?.[1];
+    return magnetInfoHash(magnet);
   }
 
   /**
