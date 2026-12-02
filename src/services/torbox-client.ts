@@ -208,58 +208,8 @@ export class TorboxClient {
     return timeStep('requestdl', () => this.fetchDownloadLink(params));
   }
 
-  private async fetchDownloadLink(params: { torrentId: number; fileId?: number; userIp?: string }): Promise<string> {
-    const url = new URL(this.baseUrl + '/v1/api/torrents/requestdl');
-    url.searchParams.set('token', this.token);
-    url.searchParams.set('torrent_id', String(params.torrentId));
-    if (params.fileId !== undefined) url.searchParams.set('file_id', String(params.fileId));
-    if (params.userIp) url.searchParams.set('user_ip', params.userIp);
-    url.searchParams.set('zip_link', 'false');
-
-    const res = await request(url.toString(), {
-      headers: this.headers(),
-      dispatcher: redirectDispatcher(2),
-      headersTimeout: this.requestTimeout,
-      bodyTimeout: this.requestTimeout
-    });
-    const locationHeader = res.headers['location'];
-    const text = await res.body.text();
-    const bodyPreview = (text ?? '').slice(0, 200);
-
-    let parsedLink: string | undefined;
-    if (text?.trim().startsWith('{')) {
-      try {
-        const json = JSON.parse(text);
-        parsedLink = json?.data || json?.link || json?.download;
-        console.debug('[TorBox] requestDownloadLink JSON', {
-          status: res.statusCode,
-          torrentId: params.torrentId,
-          fileId: params.fileId,
-          success: json?.success,
-          error: json?.error,
-          detail: json?.detail,
-          link: parsedLink
-        });
-      } catch (e) {
-        console.debug('[TorBox] requestDownloadLink JSON parse error', e);
-      }
-    }
-
-    const location = Array.isArray(locationHeader) ? locationHeader[0] : locationHeader;
-    const linkCandidate = parsedLink || location || text?.trim();
-    console.debug('[TorBox] requestDownloadLink raw', {
-      status: res.statusCode,
-      torrentId: params.torrentId,
-      fileId: params.fileId,
-      location,
-      linkCandidate,
-      bodyPreview
-    });
-
-    if (res.statusCode >= 400 || !linkCandidate) {
-      throw new Error(`TorBox requestDownloadLink failed: ${res.statusCode} ${bodyPreview}`);
-    }
-    return this.normalizeLink(linkCandidate);
+  private fetchDownloadLink(params: { torrentId: number; fileId?: number; userIp?: string }): Promise<string> {
+    return this.fetchLink('requestDownloadLink', '/v1/api/torrents/requestdl', 'torrent_id', params.torrentId, params);
   }
 
   async createWebDl(link: string, name?: string): Promise<{ webdownload_id: number; hash: string }> {
@@ -280,19 +230,33 @@ export class TorboxClient {
     return timeStep('requestdl', () => this.fetchWebDlLink(params));
   }
 
-  private async fetchWebDlLink(params: { webId: number; fileId?: number; userIp?: string }): Promise<string> {
-    const url = new URL(this.baseUrl + '/v1/api/webdl/requestdl');
+  private fetchWebDlLink(params: { webId: number; fileId?: number; userIp?: string }): Promise<string> {
+    return this.fetchLink('requestWebDlLink', '/v1/api/webdl/requestdl', 'web_id', params.webId, params);
+  }
+
+  /**
+   * Pede o link de download (torrent ou WebDL; os dois requestdl respondem
+   * igual). O link vem no JSON (data/link/download), no Location ou no corpo.
+   */
+  private async fetchLink(
+    label: string,
+    path: string,
+    idParam: 'torrent_id' | 'web_id',
+    id: number,
+    params: { fileId?: number; userIp?: string }
+  ): Promise<string> {
+    const url = new URL(this.baseUrl + path);
     url.searchParams.set('token', this.token);
-    url.searchParams.set('web_id', String(params.webId));
+    url.searchParams.set(idParam, String(id));
     if (params.fileId !== undefined) url.searchParams.set('file_id', String(params.fileId));
     if (params.userIp) url.searchParams.set('user_ip', params.userIp);
     url.searchParams.set('zip_link', 'false');
 
     const res = await request(url.toString(), {
       headers: this.headers(),
+      dispatcher: redirectDispatcher(2),
       headersTimeout: this.requestTimeout,
-      bodyTimeout: this.requestTimeout,
-      dispatcher: redirectDispatcher(2)
+      bodyTimeout: this.requestTimeout
     });
     const locationHeader = res.headers['location'];
     const text = await res.body.text();
@@ -303,9 +267,9 @@ export class TorboxClient {
       try {
         const json = JSON.parse(text);
         parsedLink = json?.data || json?.link || json?.download;
-        console.debug('[TorBox] requestWebDlLink JSON', {
+        console.debug(`[TorBox] ${label} JSON`, {
           status: res.statusCode,
-          webId: params.webId,
+          [idParam]: id,
           fileId: params.fileId,
           success: json?.success,
           error: json?.error,
@@ -313,15 +277,15 @@ export class TorboxClient {
           link: parsedLink
         });
       } catch (e) {
-        console.debug('[TorBox] requestWebDlLink JSON parse error', e);
+        console.debug(`[TorBox] ${label} JSON parse error`, e);
       }
     }
 
     const location = Array.isArray(locationHeader) ? locationHeader[0] : locationHeader;
     const linkCandidate = parsedLink || location || text?.trim();
-    console.debug('[TorBox] requestWebDlLink raw', {
+    console.debug(`[TorBox] ${label} raw`, {
       status: res.statusCode,
-      webId: params.webId,
+      [idParam]: id,
       fileId: params.fileId,
       location,
       linkCandidate,
@@ -329,7 +293,7 @@ export class TorboxClient {
     });
 
     if (res.statusCode >= 400 || !linkCandidate) {
-      throw new Error(`TorBox requestWebDlLink failed: ${res.statusCode} ${bodyPreview}`);
+      throw new Error(`TorBox ${label} failed: ${res.statusCode} ${bodyPreview}`);
     }
     return this.normalizeLink(linkCandidate);
   }
