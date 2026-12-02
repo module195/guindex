@@ -17,7 +17,7 @@ import { ConfigService } from './config-service.js';
 import { timeStep, timedSleep } from './playback-timing.js';
 import type { TorrentInfo, MagnetResponse, UnrestrictResponse } from '../models/realdebrid-model.js';
 import type { StreamContext } from '../models/source-model.js';
-import type { DirectLink } from '../models/debrid-model.js';
+import { DebridBlockedError, type DirectLink } from '../models/debrid-model.js';
 import { BoundedMap } from '../utils/bounded-map.js';
 import { TokenCache } from '../utils/token-cache.js';
 import { debridApiToken } from './access-key.js';
@@ -48,9 +48,9 @@ const RD_FAILED_STATUSES = new Set(['magnet_error', 'error', 'virus', 'dead']);
 const RD_INFRINGING_FILE_CODE = 35;
 
 /** O RD recusou o arquivo (error_code 35, "infringing_file"); tentar de novo não adianta. */
-export class RealDebridBlockedError extends Error {
+export class RealDebridBlockedError extends DebridBlockedError {
   constructor(message: string) {
-    super(message);
+    super(message, 'O Real-Debrid bloqueou este arquivo (infringing_file). Escolha outro stream.');
     this.name = 'RealDebridBlockedError';
   }
 }

@@ -612,7 +612,7 @@ export class StreamController {
       .filter((stream): stream is StremioStream => Boolean(stream));
 
     if (blockedCount > 0) {
-      console.info(`[GuIndex] 🚫 ${blockedCount} streams escondidos: arquivo bloqueado pelo Real-Debrid (infringing_file)`);
+      console.info(`[GuIndex] 🚫 ${blockedCount} streams escondidos: arquivo bloqueado pelo ${backend.provider} (infringing_file)`);
     }
 
     if (backend.trimsResponse) {

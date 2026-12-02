@@ -12,3 +12,17 @@ export interface DirectLink {
   url: string;
   ready: boolean;
 }
+
+/**
+ * O debrid recusou o arquivo (denúncia, infringing_file): outro play não vai
+ * funcionar. `userMessage` é o texto para o usuário.
+ */
+export class DebridBlockedError extends Error {
+  constructor(
+    message: string,
+    readonly userMessage: string
+  ) {
+    super(message);
+    this.name = 'DebridBlockedError';
+  }
+}

@@ -9,7 +9,7 @@ import path from 'path';
 import { ConfigController } from '../controllers/config-controller.js';
 import { StreamController } from '../controllers/stream-controller.js';
 import { ConfigService } from '../services/config-service.js';
-import { RealDebridBlockedError } from '../services/realdebrid-service.js';
+import { DebridBlockedError } from '../models/debrid-model.js';
 import { debridBackend } from '../services/debrid.js';
 import { StreamService } from '../services/stream-service.js';
 import { publicClientIp } from '../services/client-ip.js';
@@ -308,12 +308,9 @@ export function setupRoutes() {
       });
       redirectTo(directUrl);
     } catch (error) {
-      if (error instanceof RealDebridBlockedError) {
-        // 451: o RD recusou o arquivo por denúncia; outro play não vai funcionar
-        reply.status(451).send({
-          error: 'infringing_file',
-          message: 'O Real-Debrid bloqueou este arquivo (infringing_file). Escolha outro stream.'
-        });
+      if (error instanceof DebridBlockedError) {
+        // 451: o debrid recusou o arquivo por denúncia; outro play não vai funcionar
+        reply.status(451).send({ error: 'infringing_file', message: error.userMessage });
         return;
       }
       console.error(`[GuIndex] ❌ Erro no processamento do magnet: ${error instanceof Error ? error.message : 'Unknown error'}`);
