@@ -91,3 +91,28 @@ test('resolve não mexe em URL externa do debrid', async () => {
     await app.close();
   }
 });
+
+test('resolve webdl com magnet: o RD toca o magnet, o TorBox a URL', async () => {
+  const original = StreamController.prototype.processLinkForPlayback;
+  const calls = [];
+  StreamController.prototype.processLinkForPlayback = async (params) => {
+    calls.push({ provider: params.provider, magnet: params.magnet, url: params.url });
+    return 'https://cdn.example/video.mkv';
+  };
+  const app = setupRoutes();
+  const magnet = `magnet:?xt=urn:btih:${'c'.repeat(40)}`;
+  const query = `linkType=webdl&url=${encodeURIComponent('https://addon.example/v.mkv')}&magnet=${encodeURIComponent(magnet)}`;
+  try {
+    for (const provider of ['realdebrid', 'torbox']) {
+      const res = await app.inject({ method: 'GET', url: `/${provider}/tok/resolve?${query}` });
+      assert.equal(res.statusCode, 302, `${provider}: ${res.body}`);
+    }
+    assert.deepEqual(calls, [
+      { provider: 'realdebrid', magnet, url: undefined },
+      { provider: 'torbox', magnet: undefined, url: 'https://addon.example/v.mkv' },
+    ]);
+  } finally {
+    StreamController.prototype.processLinkForPlayback = original;
+    await app.close();
+  }
+});

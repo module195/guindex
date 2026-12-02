@@ -6,7 +6,7 @@ import type { StremioStream, StreamRequest, StreamResponse } from '../models/str
 import { parseNonNegativeInt } from '../utils/env.js';
 import { BoundedMap } from '../utils/bounded-map.js';
 import { buildResolveUrl } from '../utils/resolve-url.js';
-import { btihToHex, magnetInfoHash, streamInfoHash } from '../utils/btih.js';
+import { btihToHex, magnetInfoHash, normalizeBtih, streamInfoHash } from '../utils/btih.js';
 import type { SourceStream, StreamContext } from '../models/source-model.js';
 import { DEFAULT_DEBRID_PROVIDER, type DebridProvider } from '../models/debrid-model.js';
 import { debridBackend, tokensFor } from '../services/debrid.js';
@@ -762,12 +762,8 @@ export class StreamController {
     if (stream.url && stream.url.toLowerCase().startsWith('magnet:')) {
       return StreamController.magnetWithHexHash(stream.url, stream.infoHash);
     }
-    if (stream.infoHash) {
-      const normalizedHash = stream.infoHash.trim().toLowerCase();
-      if (normalizedHash) {
-        return `magnet:?xt=urn:btih:${normalizedHash}`;
-      }
-    }
+    const hash = normalizeBtih(stream.infoHash);
+    if (hash) return `magnet:?xt=urn:btih:${hash}`;
     return undefined;
   }
 

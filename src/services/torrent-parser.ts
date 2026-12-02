@@ -12,7 +12,7 @@ import {
   stripAudioSuffix,
 } from './audio-language.js';
 import { episodesInName } from '../utils/episode-chain.js';
-import { RELEASE_FILE_EXTENSION } from './file-selection.js';
+import { RELEASE_FILE_EXTENSION } from './audio-language.js';
 import { magnetInfoHash, normalizeBtih } from '../utils/btih.js';
 import type {
   ParsedIdInfo,
@@ -358,7 +358,7 @@ export class TorrentParser {
       this.toString(record.hash) ||
       this.toString(record.btih);
     if (hash) {
-      return `hash:${hash.toLowerCase()}`;
+      return `hash:${normalizeBtih(hash)}`;
     }
 
     const details = this.toString(record.details) || this.toString(record.url) || this.toString(record.link);

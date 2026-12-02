@@ -20,15 +20,11 @@ export interface SelectableFile {
 export const MIN_VIDEO_BYTES = 5 * 1024 * 1024;
 
 /**
- * Extensão de arquivo de vídeo, no fim do nome. Serve para escolher arquivo
- * dentro do torrent; num título de release use RELEASE_FILE_EXTENSION, porque
- * ".XviD" ou ".mpeg" no fim do nome ali é rótulo de codec, não extensão.
+ * Extensão de arquivo de vídeo, no fim do nome, para escolher arquivo dentro
+ * do torrent. Num título de release vale RELEASE_FILE_EXTENSION (audio-language).
  */
-export const VIDEO_EXTENSIONS =
+const VIDEO_EXTENSIONS =
   /\.(mp4|mkv|mov|avi|ts|m4v|m2ts|wmv|flv|webm|divx|xvid|vob|iso|3gp|ogv|rmvb|mpg|mpeg)$/i;
-
-/** Extensão de arquivo no fim de um título ou nome de release. */
-export const RELEASE_FILE_EXTENSION = /\.(mkv|mp4|avi|m4v|ts|m2ts|iso)$/i;
 
 const JUNK_EXTENSIONS =
   /\.(txt|url|nfo|jpg|jpeg|png|gif|bmp|ico|md|html?|exe|bat|lnk|srt|sub|ass|ssa|idx|sup|mka|rar|zip|7z|pdf|doc|docx|db|torrent)$/i;

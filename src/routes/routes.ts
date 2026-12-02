@@ -294,7 +294,7 @@ export function setupRoutes() {
       const webDlUrl = backend.playsHttpLinks && linkType === 'webdl' ? originalUrl : undefined;
       if (!webDlUrl && !magnet) {
         reply.status(400).send({
-          error: linkType === 'webdl' ? 'URL is required for TorBox WebDL' : 'Magnet link is required'
+          error: linkType === 'webdl' && !originalUrl ? 'URL is required for TorBox WebDL' : 'Magnet link is required'
         });
         return;
       }
@@ -391,12 +391,13 @@ export function setupRoutes() {
           return;
         }
 
-        const isWebDl = linkType === 'webdl';
+        // Stream https com magnet: o TorBox toca a URL (WebDL); o RD, que não
+        // toca HTTP, cai no magnet. handleResolveRequest escolhe.
         await handleResolveRequest(
           reply,
           token,
-          isWebDl ? undefined : magnet,
-          isWebDl ? originalUrl : undefined,
+          magnet,
+          linkType === 'webdl' ? originalUrl : undefined,
           provider,
           linkType,
           ctx,

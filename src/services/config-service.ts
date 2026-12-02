@@ -4,6 +4,7 @@
  */
 
 import type { AppConfig } from '../models/config-model.js';
+import { parsePositiveInt } from '../utils/env.js';
 
 export class ConfigService {
   static loadConfig(): AppConfig {
@@ -21,10 +22,7 @@ export class ConfigService {
       ConfigService.normalizeBaseUrl(process.env.TORBOX_WAIT_VIDEO_URL) ||
       `${normalizedBaseUrl}/placeholder/downloading.mp4`;
 
-    const torboxStreamLimit =
-      Number(process.env.TORBOX_STREAM_LIMIT) && Number(process.env.TORBOX_STREAM_LIMIT) > 0
-        ? Number(process.env.TORBOX_STREAM_LIMIT)
-        : 15;
+    const torboxStreamLimit = parsePositiveInt(process.env.TORBOX_STREAM_LIMIT, 15);
 
     const config: AppConfig = {
       port,

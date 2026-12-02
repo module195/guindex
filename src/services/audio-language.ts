@@ -8,8 +8,6 @@
  * Elite" virava alemão, "Já Era" japonês, "Casamento Grego" grego.
  */
 
-import { RELEASE_FILE_EXTENSION } from './file-selection.js';
-
 function normalizeLanguageText(value: string): string {
   return value
     .normalize('NFD')
@@ -366,3 +364,9 @@ export const LANGUAGE_FLAG_MAP: Record<string, string> = {
   latin: '🇻🇦',
   latim: '🇻🇦',
 };
+
+/**
+ * Extensão de arquivo no fim de um título ou nome de release. Lista curta de
+ * propósito: ".XviD" ou ".mpeg" no fim de um release é rótulo de codec.
+ */
+export const RELEASE_FILE_EXTENSION = /\.(mkv|mp4|avi|m4v|ts|m2ts|iso)$/i;
