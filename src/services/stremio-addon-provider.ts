@@ -8,6 +8,7 @@ import type { SourceStream } from '../models/source-model.js';
 import { DEBRID_MARGIN_MS, REQUEST_BUDGET_MS } from './torrent-indexer-shared.js';
 import { readJsonCapped } from '../utils/read-capped.js';
 import { parsePositiveInt } from '../utils/env.js';
+import { normalizeQuality } from './torrent-parser.js';
 import { streamInfoHash } from '../utils/btih.js';
 
 /** Tetos da resposta de um addon externo, aplicados antes da normalização síncrona. */
@@ -400,29 +401,13 @@ function pickQuality(existing: string | undefined, lines: string[]): string | un
     return normalizedExisting;
   }
 
-  const combined = lines.join(' ');
-  const match = combined.match(RESOLUTION_REGEX);
-  if (match?.[1]) {
-    return match[1].toLowerCase();
-  }
-
-  if (/\b4k\b/i.test(combined)) {
-    return '2160p';
-  }
-
-  return undefined;
+  return normalizeResolution(lines.join(' '));
 }
 
 function normalizeResolution(value?: string): string | undefined {
   if (!value) return undefined;
-  const match = value.match(RESOLUTION_REGEX);
-  if (match?.[1]) {
-    return match[1].toLowerCase();
-  }
-  if (/\b4k\b/i.test(value)) {
-    return '2160p';
-  }
-  return undefined;
+  const match = value.match(RESOLUTION_REGEX)?.[1] ?? value.match(/\b4k\b/i)?.[0];
+  return match ? normalizeQuality(match) : undefined;
 }
 
 function pickSize(

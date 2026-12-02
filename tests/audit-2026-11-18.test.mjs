@@ -76,14 +76,13 @@ test('TorrentParser: strips de sufixo são lineares e mantêm o comportamento', 
   const parser = new TorrentParser();
   const hostile = 'Movie.2020.1080p' + '﻿'.repeat(N) + 'x';
   const started = Date.now();
-  parser.stripAudioSuffix(hostile);
   audio.stripAudioSuffix(hostile);
   assert.ok(Date.now() - started < 200, `levou ${Date.now() - started} ms`);
 
-  assert.equal(parser.stripAudioSuffix('Nome (brazilian) (brazilian)'), 'Nome');
-  assert.equal(parser.stripAudioSuffix('Nome (brazilian, eng)'), 'Nome');
-  assert.equal(parser.stripAudioSuffix("Nome (Director's Cut)"), "Nome (Director's Cut)");
-  assert.equal(parser.stripAudioSuffix('Nome'), 'Nome');
+  assert.equal(audio.stripAudioSuffix('Nome (brazilian) (brazilian)'), 'Nome');
+  assert.equal(audio.stripAudioSuffix('Nome (brazilian, eng)'), 'Nome');
+  assert.equal(audio.stripAudioSuffix("Nome (Director's Cut)"), "Nome (Director's Cut)");
+  assert.equal(audio.stripAudioSuffix('Nome (Extended)'), 'Nome (Extended)');
   assert.equal(audio.stripAudioSuffix('Nome (brazilian, eng)  '), 'Nome');
   assert.equal(audio.stripAudioSuffix('Nome (Versão: Estendida)'), 'Nome (Versão: Estendida)');
   assert.equal(audio.stripAudioSuffix('Nome'), 'Nome');

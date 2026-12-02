@@ -4,8 +4,15 @@
  */
 
 import type { SourceStream } from '../models/source-model.js';
-import { detectReleaseLanguages, languagesFromAudioValues, reconcileAudioWithRelease, stripAudioSuffix } from './audio-language.js';
+import {
+  LANGUAGE_FLAG_MAP,
+  detectReleaseLanguages,
+  languagesFromAudioValues,
+  reconcileAudioWithRelease,
+  stripAudioSuffix,
+} from './audio-language.js';
 import { episodesInName } from '../utils/episode-chain.js';
+import { VIDEO_EXTENSIONS } from './file-selection.js';
 import { magnetInfoHash, streamInfoHash } from '../utils/btih.js';
 import type {
   ParsedIdInfo,
@@ -19,7 +26,6 @@ import type {
 import {
   MAX_TEXT_QUERIES,
   STRONG_EPISODE_REGEX,
-  LANGUAGE_FLAG_MAP,
 } from './torrent-indexer-shared.js';
 
 
@@ -48,6 +54,29 @@ function capTorrentTextFields(record: Record<string, unknown>): void {
       if (typeof value === 'string') file[key] = capText(value);
     }
   }
+}
+
+/** Rótulo único de qualidade: '4K' para 4k/UHD/2160p, '1080p' para FHD, '<n>p' minúsculo. */
+export function normalizeQuality(quality: unknown): string | undefined {
+  if (typeof quality !== 'string') {
+    return undefined;
+  }
+
+  const trimmed = quality.trim();
+  if (!trimmed) {
+    return undefined;
+  }
+
+  if (/\b(4k|UHD|2160p)\b/i.test(trimmed)) return '4K';
+  if (/\b(FHD|FULLHD)\b/i.test(trimmed)) return '1080p';
+  if (/\bSD\b/i.test(trimmed)) return '480p';
+
+  const match = trimmed.match(/(\d{3,4}p)/i);
+  if (match?.[1]) {
+    return match[1].toLowerCase();
+  }
+
+  return trimmed.replace(/\s+/g, ' ');
 }
 
 export class TorrentParser {
@@ -1292,7 +1321,7 @@ export class TorrentParser {
   /** Nome do release como publicado: dn do magnet, ou o título sem o sufixo de áudio do torrent-indexer. */
   extractReleaseName(torrent: TorrentLike, magnet: string): string | undefined {
     const rawTitle = this.extractTitle(torrent)?.trim();
-    const title = rawTitle ? this.stripAudioSuffix(rawTitle) : undefined;
+    const title = rawTitle ? stripAudioSuffix(rawTitle) : undefined;
     const fromMagnet = this.extractMagnetDisplayName(magnet);
     if (fromMagnet) {
       return this.stripSitePrefix(fromMagnet, title) ?? title ?? fromMagnet;
@@ -1341,39 +1370,6 @@ export class TorrentParser {
     }
   }
 
-  // Códigos que o torrent-indexer anexa ao título em appendAudioISO639_2Code: "Nome (brazilian, eng)".
-  static readonly AUDIO_SUFFIX_CODES = new Set([
-    'brazilian', 'eng', 'spa', 'fra', 'deu', 'ita', 'jpn', 'kor', 'chi', 'yue', 'rus', 'swe', 'srb', 'ukr',
-    'pol', 'tha', 'tur', 'hin', 'hun', 'fas', 'msa', 'nld', 'fin', 'dan', 'nor', 'isl', 'ell', 'ara', 'heb',
-    'vie', 'ind', 'fil', 'ben', 'tam', 'tel', 'guj', 'mar',
-  ]);
-
-  stripAudioSuffix(title: string): string {
-    // Às vezes o sufixo vem repetido: "Nome (brazilian) (brazilian)".
-    // Sem regex: /\s*\(...\)\s*$/ era quadrática numa sequência longa de espaços.
-    let stripped = title;
-    for (;;) {
-      const trimmed = stripped.trimEnd();
-      if (!trimmed.endsWith(')')) {
-        return stripped;
-      }
-      const open = trimmed.lastIndexOf('(');
-      if (open < 0) {
-        return stripped;
-      }
-      const inner = trimmed.slice(open + 1, -1);
-      if (inner.includes(')')) {
-        return stripped;
-      }
-      const codes = inner.split(',').map((code) => code.trim()).filter(Boolean);
-      const isAudioSuffix = codes.length > 0 && codes.every((code) => TorrentParser.AUDIO_SUFFIX_CODES.has(code));
-      if (!isAudioSuffix) {
-        return stripped;
-      }
-      stripped = trimmed.slice(0, open).trim();
-    }
-  }
-
   /** Data de publicação em ISO 8601; ignora datas zero do Go (0001-01-01) e valores inválidos. */
   extractPublishDate(torrent: TorrentLike): string | undefined {
     const record = torrent as Record<string, unknown>;
@@ -1416,7 +1412,7 @@ export class TorrentParser {
     //   📁 The Walking Dead 3ª Temporada (2012)
     //   📄 2 - Sick.mp4
     const folderName = this.cleanIndexerTitle(rawTorrentTitle)
-      .replace(/\.(mkv|mp4|avi|m4v|ts|m2ts|iso)$/i, '') // remove extension if present
+      .replace(VIDEO_EXTENSIONS, '')
       .replace(/[<>:"|?*]/g, '') // remove invalid path chars
       .trim();
 
@@ -1488,28 +1484,6 @@ export class TorrentParser {
     }
 
     return title;
-  }
-
-  normalizeQuality(quality: unknown): string | undefined {
-    if (typeof quality !== 'string') {
-      return undefined;
-    }
-
-    const trimmed = quality.trim();
-    if (!trimmed) {
-      return undefined;
-    }
-
-    if (/\b(4k|UHD|2160p)\b/i.test(trimmed)) return '4K';
-    if (/\b(FHD|FULLHD)\b/i.test(trimmed)) return '1080p';
-    if (/\bSD\b/i.test(trimmed)) return '480p';
-
-    const match = trimmed.match(/(\d{3,4}p)/i);
-    if (match?.[1]) {
-      return match[1].toLowerCase();
-    }
-
-    return trimmed.replace(/\s+/g, ' ');
   }
 
   formatAudioLine(torrent: TorrentLike): string | undefined {
@@ -1907,7 +1881,7 @@ export class TorrentParser {
     cleaned = cleaned.replace(/\.(MKV|MP4|AVI|M4V|TS)\.\1\./gi, '.$1.');
 
     // Remove trailing file extension for display
-    cleaned = cleaned.replace(/\.(mkv|mp4|avi|m4v|ts|m2ts|iso)$/i, '');
+    cleaned = cleaned.replace(VIDEO_EXTENSIONS, '');
 
     // Remove orphaned parenthetical language tags from the indexer
     cleaned = cleaned.replace(/\s*\((brazilian|eng|portuguese|portugues|english|spanish|espanhol|dublado|legendado|nacional)(?:\s*,\s*(brazilian|eng|portuguese|portugues|english|spanish|espanhol|dublado|legendado|nacional))*\)\s*$/i, '');

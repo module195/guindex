@@ -5,7 +5,7 @@
 import type { DebridProvider } from '../models/debrid-model.js';
 import type { SourceStream, StreamContext } from '../models/source-model.js';
 import type { StremioStream, StremioStreamBehaviorHints } from '../models/stream-model.js';
-import { appendFilenameTag, detectReleaseLanguages } from './audio-language.js';
+import { LANGUAGE_FLAG_MAP, appendFilenameTag, detectReleaseLanguages } from './audio-language.js';
 import { streamInfoHash } from '../utils/btih.js';
 
 /** Limite de trackers por stream: o bastante para achar peers sem inchar a resposta */
@@ -303,27 +303,13 @@ export class StreamService {
     return metadata;
   }
 
-  private static readonly LANGUAGE_FLAG_MAP: Record<string, string> = {
-    portugues: '🇧🇷', portuguese: '🇧🇷', 'brazilian portuguese': '🇧🇷',
-    ingles: '🇺🇸', english: '🇺🇸',
-    espanhol: '🇪🇸', spanish: '🇪🇸',
-    frances: '🇫🇷', french: '🇫🇷',
-    italiano: '🇮🇹', italian: '🇮🇹',
-    alemao: '🇩🇪', german: '🇩🇪',
-    japones: '🇯🇵', japanese: '🇯🇵',
-    coreano: '🇰🇷', korean: '🇰🇷',
-    chines: '🇨🇳', chinese: '🇨🇳', mandarim: '🇨🇳', mandarin: '🇨🇳',
-    russo: '🇷🇺', russian: '🇷🇺',
-    hindi: '🇮🇳'
-  };
-
   private static buildLanguageTag(languages?: string[]): string | undefined {
     if (!languages || languages.length === 0) {
       return undefined;
     }
 
     const flags = languages
-      .map((lang) => StreamService.LANGUAGE_FLAG_MAP[lang.toLowerCase()])
+      .map((lang) => LANGUAGE_FLAG_MAP[lang.toLowerCase()])
       .filter((flag): flag is string => Boolean(flag));
 
     if (flags.length === 0) {

@@ -6,7 +6,7 @@ import { Agent, getGlobalDispatcher, request, type Dispatcher } from 'undici';
 import { BaseSourceProvider, type SourceFetchOptions } from './base-source-provider.js';
 import { prefetchDebridAvailability } from './debrid-prefetch.js';
 import type { SourceStream, StreamContext } from '../models/source-model.js';
-import { TorrentParser } from './torrent-parser.js';
+import { TorrentParser, normalizeQuality } from './torrent-parser.js';
 import { filenameLanguageTag } from './audio-language.js';
 import { readJsonCapped } from '../utils/read-capped.js';
 import { redactSecrets } from '../utils/redact-secrets.js';
@@ -51,7 +51,7 @@ import {
   noteIncompleteSearch,
 } from './torrent-indexer-shared.js';
 import { BoundedMap } from '../utils/bounded-map.js';
-import { selectBestFile } from './file-selection.js';
+import { MIN_VIDEO_BYTES, selectBestFile } from './file-selection.js';
 import { TorboxService } from './torbox-service.js';
 import type { TorboxTorrent } from './torbox-client.js';
 import { LIBRARY_ENABLED, LIBRARY_INDEXER_LABEL, LIBRARY_WAIT_MS } from './torbox-library.js';
@@ -1899,7 +1899,7 @@ export class TorrentIndexerProvider extends BaseSourceProvider {
     }
 
     const totalSize = this.parser.extractSize(torrent);
-    if (typeof totalSize === 'number' && totalSize > 0 && totalSize < TorrentIndexerProvider.MIN_VIDEO_SIZE) {
+    if (typeof totalSize === 'number' && totalSize > 0 && totalSize < MIN_VIDEO_BYTES) {
       return undefined;
     }
 
@@ -1942,7 +1942,7 @@ export class TorrentIndexerProvider extends BaseSourceProvider {
       (torrent as Record<string, unknown>).resolution ||
       this.parser.inferQualityFromTitle(displayTitle) ||
       this.parser.inferQualityFromTitle(rawTitle);
-    const quality = this.parser.normalizeQuality(rawQuality);
+    const quality = normalizeQuality(rawQuality);
     const releaseGroup =
       (torrent as Record<string, unknown>).releaseGroup ||
       (torrent as Record<string, unknown>).group ||
@@ -2160,7 +2160,6 @@ export class TorrentIndexerProvider extends BaseSourceProvider {
   return stream;
 }
 
-  private static readonly MIN_VIDEO_SIZE = 5 * 1024 * 1024; // 5 MB — anything smaller is junk/ads
 
   private selectBestTorrentFile(torrent: TorrentLike, context: MatchContext): IndexedTorrentFile | undefined {
     const files = this.parser.extractFilesFromTorrent(torrent);
@@ -2185,7 +2184,7 @@ export class TorrentIndexerProvider extends BaseSourceProvider {
     );
 
     // Melhor arquivo pequeno demais: propaganda ou NFO, sem fileIdx
-    if (best && best.size !== undefined && best.size < TorrentIndexerProvider.MIN_VIDEO_SIZE) {
+    if (best && best.size !== undefined && best.size < MIN_VIDEO_BYTES) {
       return undefined;
     }
 
