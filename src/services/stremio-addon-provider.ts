@@ -100,7 +100,6 @@ export class StremioAddonProvider extends BaseSourceProvider {
     const data = await readJsonCapped(response.body, ADDON_MAX_BODY_BYTES) as { streams?: unknown };
     const streams = Array.isArray(data?.streams) ? data.streams.slice(0, ADDON_MAX_STREAMS) : [];
 
-    // Attach source name to each stream
     return streams
       .filter((stream): stream is SourceStream => !!stream && typeof stream === 'object')
       .map((stream) => normalizeStream(stream, this.name));

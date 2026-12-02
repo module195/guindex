@@ -38,15 +38,12 @@ export function setupRoutes() {
   // que o TorBox usa para escolher o CDN
   const fastify = Fastify({ logger: false, trustProxy: true });
 
-  // Register CORS plugin
 
-// Register CORS plugin
   fastify.register(import('@fastify/cors'), {
     origin: true,
     credentials: true
   });
 
-  // Register static file plugin
   // Estáticos com cache de 1 dia: imagens mudam raramente e o config-page.js vai
   // com ?v=<hash do conteúdo> (config-controller), então deploy novo troca a URL.
   // O /configure segue no-store e sempre aponta para a versão atual.
@@ -67,7 +64,6 @@ export function setupRoutes() {
     });
   }
 
-  // Initialize controllers
   const configController = new ConfigController();
   const streamController = new StreamController();
 

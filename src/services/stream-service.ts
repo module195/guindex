@@ -168,7 +168,6 @@ export class StreamService {
       displayName = `${labelPrefix ? `${labelPrefix} ` : ''}${providerName}${flagString}\n${qualityStr}`;
     }
 
-    // Build rich description
     const richInfo: string[] = [];
     if (sourceStream.inLibrary) {
       richInfo.push('🗃️ Já está na sua TorBox');

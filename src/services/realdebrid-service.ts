@@ -387,7 +387,6 @@ export class RealDebridService {
 
     console.debug(`[RD] selected file id=${selectedFile.id} path=${selectedFile.path} bytes=${selectedFile.bytes}`);
 
-    // Select file in RD
     await this.selectFiles(torrentId, String(selectedFile.id));
 
     // Cacheado no RD vira "downloaded" em pouco tempo: consultas curtas devolvem o

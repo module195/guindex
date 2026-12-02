@@ -449,7 +449,6 @@ export class StreamController {
     try {
       console.info(`[GuIndex] 📥 Processando requisição de stream: ${type}/${id}`);
       
-      // Fetch streams from all configured sources
       const debridSelection = StreamService.resolveDebridSelection({
         query: {},
         headers: {},
@@ -470,7 +469,6 @@ export class StreamController {
           : undefined;
       const sourceStreams = await SourceService.fetchStreamsFromAllSources(type, id, fetchOptions);
       
-      // Split streams by transport type
       const processableStreams = sourceStreams.filter((stream) =>
         stream.magnet ||
         stream.infoHash ||
