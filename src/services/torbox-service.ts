@@ -98,15 +98,12 @@ export class TorboxService {
   private static accountVersionSeq = 0;
 
   private client: TorboxClient;
-  private waitVideoUrl?: string;
   /** IP público do usuário: o TorBox escolhe o CDN mais perto dele, não do servidor */
   private userIp?: string;
 
   constructor(private token: string, options?: { userIp?: string }) {
     this.client = new TorboxClient({ token });
     this.userIp = options?.userIp;
-    const config = ConfigService.loadConfig();
-    this.waitVideoUrl = config.waitVideoUrl;
   }
 
   // ---------- Instant availability ----------
@@ -365,8 +362,8 @@ export class TorboxService {
   private async findOrCreateTorrent(magnet: string): Promise<number> {
     const hash = magnetHexHash(magnet);
     if (hash) {
-      const existing = await this.getAccountTorrents()
-        .then((torrents) => torrents.get(hash))
+      const existing = await TorboxService.loadAccount(this.token)
+        .then((account) => account.torrents.get(hash))
         .catch((error) => {
           console.warn('[TorBox] falha ao listar torrents da conta; criando o torrent:', error);
           return undefined;
@@ -382,10 +379,6 @@ export class TorboxService {
       TorboxService.accountTorrents.get(this.token)?.torrents.set(hash, torrent_id);
     }
     return torrent_id;
-  }
-
-  private async getAccountTorrents(): Promise<Map<string, number>> {
-    return (await TorboxService.loadAccount(this.token)).torrents;
   }
 
   /**
@@ -552,11 +545,7 @@ export class TorboxService {
   }
 
   private placeholderResult(): TorboxDirectResult {
-    const config = ConfigService.loadConfig();
-    const waitUrl = config.waitVideoUrl;
-    if (!waitUrl) {
-      throw new Error('TORBOX_WAIT_VIDEO_URL is required for TorBox placeholder');
-    }
+    const waitUrl = ConfigService.loadConfig().waitVideoUrl;
     console.debug('[TorBox] returning wait video', waitUrl);
     return { url: waitUrl, ready: false };
   }

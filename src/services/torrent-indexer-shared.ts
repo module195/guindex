@@ -146,16 +146,6 @@ export interface IndexerPerformanceEntry {
   lastSeenAt: number;
 }
 
-export interface FallbackSearchOptions {
-  excludeIndexers?: Set<string>;
-  maxIndexers?: number;
-  perIndexerLimit?: number;
-  targetResults?: number;
-  timeoutMs?: number;
-  limitQueries?: number;
-  excludeNamesWithYear?: boolean;
-}
-
 export const normalizeIndexerValue = (value: string): string =>
   value
     .normalize('NFD')
@@ -381,12 +371,10 @@ interface SearchHealth {
   incomplete: boolean;
 }
 const searchHealth = new AsyncLocalStorage<SearchHealth>();
-let lastIncompleteSearchAt = 0;
 
 export function noteIncompleteSearch(): void {
   const health = searchHealth.getStore();
   if (health) health.incomplete = true;
-  else lastIncompleteSearchAt = Date.now();
 }
 
 /**
@@ -398,7 +386,3 @@ export function runWithSearchHealth<T>(fn: () => Promise<T>): { done: Promise<T>
   return { done: searchHealth.run(health, fn), incomplete: () => health.incomplete };
 }
 
-/** Alguma busca fora de pedido ficou incompleta a partir de `since` (ms de época)? */
-export function searchIncompleteSince(since: number): boolean {
-  return lastIncompleteSearchAt >= since;
-}

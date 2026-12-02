@@ -88,33 +88,6 @@ export class TorrentParser {
     return streamInfoHash(stream);
   }
 
-  applyDebridBadge(stream: SourceStream, provider: 'realdebrid' | 'torbox'): void {
-    if (!stream) return;
-  
-    if (typeof stream.name === 'string' && stream.name.length > 0) {
-      const nameLines = stream.name.split('\n');
-      const firstLine = nameLines[0] ?? '';
-  
-      let cleaned = firstLine
-        .replace(/\[RD\]/gi, '')
-        .replace(/RD\+/gi, '')
-        .replace(/\bRD\b/gi, '')
-        .replace(/\[TB\]/gi, '')
-        .replace(/\[?GuIndex\]?/gi, '')
-        .trim();
-        
-      if (!cleaned) cleaned = 'GuIndex';
-  
-      const qualityStr = nameLines.slice(1).join('\n');
-  
-      if (provider === 'torbox') {
-        stream.name = `[TB] ${cleaned}\n${qualityStr}`.trim();
-      } else {
-        stream.name = `[RD+] ${cleaned}\n${qualityStr}`.trim();
-      }
-    }
-  }
-
 
   parseIndexerCatalog(payload: Record<string, unknown>): IndexerCatalog | undefined {
     const ts = Date.now();
@@ -157,45 +130,6 @@ export class TorrentParser {
     };
   }
 
-  buildSearchRetryQueries(query: string): string[] {
-    const base = this.sanitizeQuery(query);
-    if (!base) {
-      return [query];
-    }
-
-    const variants: string[] = [];
-    const add = (value?: string) => {
-      if (!value) {
-        return;
-      }
-      const cleaned = this.sanitizeQuery(value);
-      if (!cleaned) {
-        return;
-      }
-      if (!variants.includes(cleaned)) {
-        variants.push(cleaned);
-      }
-    };
-
-    add(base);
-
-    if (!/^tt\d+$/i.test(base)) {
-      const withoutEpisode = base
-        .replace(/\bS\d{1,3}E\d{1,3}\b/gi, ' ')
-        .replace(/\b\d{1,3}x\d{1,3}\b/gi, ' ')
-        .replace(/\b(?:epis[oó]dio|episodio|episode|ep|cap[ií]tulo|capitulo|cap)\.?\s*\d{1,3}\b/gi, ' ')
-        .replace(/\b(?:temporada|season|temp\.?|t)\s*\d{1,3}\b/gi, ' ')
-        .replace(/\s+/g, ' ')
-        .trim();
-      add(withoutEpisode);
-
-      const withoutYear = base.replace(/\b(19|20)\d{2}\b/g, ' ').replace(/\s+/g, ' ').trim();
-      add(withoutYear);
-    }
-
-    return variants.slice(0, 4);
-  }
-
   // Slugs do torrent-indexer (normalizeIndexerSlug) → nome legível para o formatter do AIOStreams.
   static readonly INDEXER_LABEL_MAP: Record<string, string> = {
     'torrent-dos-filmes': 'Torrent dos Filmes',
@@ -232,17 +166,6 @@ export class TorrentParser {
     }
 
     return [...results].sort((a, b) => this.scoreTorrentForQuery(b, query) - this.scoreTorrentForQuery(a, query));
-  }
-
-  hasStrongQueryMatch(results: TorrentLike[], query: string): boolean {
-    if (results.length === 0) {
-      return false;
-    }
-
-    const imdbQuery = /^tt\d+$/i.test(query.trim());
-    const threshold = imdbQuery ? 85 : 52;
-    const candidates = results.slice(0, 40);
-    return candidates.some((torrent) => this.scoreTorrentForQuery(torrent, query) >= threshold);
   }
 
   scoreTorrentForQuery(torrent: TorrentLike, query: string): number {
@@ -1679,10 +1602,6 @@ export class TorrentParser {
     if (/\b(mb|megabyte)/i.test(trimmed)) return Math.round(numeric * 1024 * 1024);
     if (/\b(kb|kilobyte)/i.test(trimmed)) return Math.round(numeric * 1024);
     return Math.round(numeric);
-  }
-
-  isVideoPath(path: string): boolean {
-    return /\.(mkv|mp4|avi|m4v|ts|m2ts|mov|wmv|flv|webm|mpg|mpeg|iso)$/i.test(path);
   }
 
   mapLanguageToDisplay(language: string): string {

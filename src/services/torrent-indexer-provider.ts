@@ -21,7 +21,6 @@ import type {
   LocalizedTitleCacheEntry,
   IndexerFailureState,
   IndexerPerformanceEntry,
-  FallbackSearchOptions,
   MatchContext,
 } from './torrent-indexer-shared.js';
 import { parseBoolean, parseNonNegativeInt, parsePositiveInt, readEnv } from '../utils/env.js';
@@ -57,7 +56,6 @@ import { TorboxService } from './torbox-service.js';
 import type { TorboxTorrent } from './torbox-client.js';
 import { LIBRARY_ENABLED, LIBRARY_INDEXER_LABEL, LIBRARY_WAIT_MS } from './torbox-library.js';
 
-export { logReq } from './torrent-indexer-shared.js';
 const BACKGROUND_WARM_DELAY_MS = 2000;
 // Tetos dos caches em memória (antes cresciam sem limite durante a vida do processo)
 const CINEMETA_CACHE_MAX_ENTRIES = 2000;
@@ -241,10 +239,6 @@ export class TorrentIndexerProvider extends BaseSourceProvider {
   );
   private static readonly FALLBACK_MAX_INDEXERS = parseNonNegativeInt(
     process.env.TORRENT_INDEXER_FALLBACK_MAX_INDEXERS,
-    0,
-  );
-  private static readonly FALLBACK_PER_INDEXER_LIMIT = parsePositiveInt(
-    process.env.TORRENT_INDEXER_FALLBACK_PER_INDEXER_LIMIT,
     0,
   );
   private static readonly FALLBACK_INDEXER_CONCURRENCY = parsePositiveInt(
@@ -1015,7 +1009,7 @@ export class TorrentIndexerProvider extends BaseSourceProvider {
           return;
         }
 
-        await this.fetchSearchResultsFromIndexers(query, undefined, context);
+        await this.fetchSearchResultsFromIndexers(query, context);
       }, `Raspagem Restante '${query}'`, context);
     }
   }
@@ -1024,7 +1018,6 @@ export class TorrentIndexerProvider extends BaseSourceProvider {
 
   private async fetchSearchResultsFromIndexers(
     query: string,
-    options?: FallbackSearchOptions,
     context?: MatchContext,
   ): Promise<TorrentLike[]> {
     if (!TorrentIndexerProvider.ENABLE_FALLBACK_INDEXER_SEARCH) {
@@ -1040,24 +1033,11 @@ export class TorrentIndexerProvider extends BaseSourceProvider {
     const defaultMaxIndexers = configuredMax > 0
       ? Math.min(configuredMax, indexers.length)
       : indexers.length;
-    const maxIndexers = options?.maxIndexers ?? defaultMaxIndexers;
-    const perIndexerLimit =
-      options?.perIndexerLimit ?? TorrentIndexerProvider.FALLBACK_PER_INDEXER_LIMIT;
-    const excluded = options?.excludeIndexers;
 
     const selected = indexers
-      .filter((name) => {
-        if (this.shouldSkipIndexer(name) || !this.indexerSupportsQuery(name, query)) {
-          return false;
-        }
-        if (!excluded || excluded.size === 0) {
-          return true;
-        }
-        const normalized = this.parser.normalizeIndexerSlug(name);
-        return !excluded.has(normalized);
-      })
+      .filter((name) => !this.shouldSkipIndexer(name) && this.indexerSupportsQuery(name, query))
       .sort((a, b) => this.compareIndexerPriority(a, b))
-      .slice(0, maxIndexers);
+      .slice(0, defaultMaxIndexers);
 
     if (selected.length === 0) {
       return [];

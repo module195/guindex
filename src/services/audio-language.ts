@@ -8,7 +8,7 @@
  * Elite" virava alemão, "Já Era" japonês, "Casamento Grego" grego.
  */
 
-export function normalizeLanguageText(value: string): string {
+function normalizeLanguageText(value: string): string {
   return value
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')

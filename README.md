@@ -380,7 +380,6 @@ npm start
 | `TORRENT_INDEXER_FALLBACK_TIMEOUT_MS` | `12000` | Timeout por request individual ao indexer (ms) |
 | `TORRENT_INDEXER_FALLBACK_CONCURRENCY` | `5` | Quantos indexers consultar em paralelo |
 | `TORRENT_INDEXER_FALLBACK_MAX_INDEXERS` | `0` | Maximo de indexers (0 = todos ativos) |
-| `TORRENT_INDEXER_FALLBACK_PER_INDEXER_LIMIT` | `0` | Limite de resultados por indexer quando consultando `/indexers/{name}` (0 = sem limite). **OBS**: o endpoint `/indexers/all` não deve receber `limit`; o controle por-indexer é aplicado nas chamadas individuais do slow-path. |
 | `TORRENT_INDEXER_CACHE_PRIMARY_QUERIES` | `2` | Quantas das primeiras queries do Meilisearch (IMDb e título) a Fase 1 sempre espera |
 | `TORRENT_INDEXER_CACHE_EXTRA_GRACE_MS` | `300` | Janela para as outras queries do Meilisearch depois das principais; as que não chegam ficam de fora e a busca conta como incompleta |
 | `TORRENT_INDEXER_LATE_TEXT_MIN_MS` | `800` | Títulos (Cinemeta/TMDB) que chegam depois do `META_BUDGET` disparam as buscas por texto se sobrar pelo menos isto do prazo; senão a busca conta como incompleta e o vazio não vai para o cache negativo |
@@ -464,7 +463,6 @@ TORRENT_INDEXER_URL=http://127.0.0.1:8090
 # Busca e fallback
 TORRENT_INDEXER_ENABLE_FALLBACK=true
 TORRENT_INDEXER_FALLBACK_MAX_INDEXERS=0
-TORRENT_INDEXER_FALLBACK_PER_INDEXER_LIMIT=0
 TORRENT_INDEXER_FALLBACK_CONCURRENCY=5
 TORRENT_INDEXER_FALLBACK_TIMEOUT_MS=12000
 

@@ -70,8 +70,6 @@ interface ApiResponse<T> {
 
 export interface TorboxClientOptions {
   token: string;
-  baseUrl?: string;
-  userAgent?: string;
 }
 
 export class TorboxClient {
@@ -83,8 +81,8 @@ export class TorboxClient {
 
   constructor(options: TorboxClientOptions) {
     this.token = debridApiToken(options.token, 'torbox');
-    this.baseUrl = (options.baseUrl || 'https://api.torbox.app').replace(/\/$/, '');
-    this.userAgent = options.userAgent || 'guindex-rd';
+    this.baseUrl = 'https://api.torbox.app';
+    this.userAgent = 'guindex-rd';
   }
 
   private headers(): Record<string, string> {
@@ -262,11 +260,6 @@ export class TorboxClient {
       throw new Error(`TorBox requestDownloadLink failed: ${res.statusCode} ${bodyPreview}`);
     }
     return this.normalizeLink(linkCandidate);
-  }
-
-  async checkWebDlCached(hashes: string[]): Promise<CheckCachedItem[]> {
-    if (!hashes.length) return [];
-    return this.get<CheckCachedItem[]>('/v1/api/webdl/checkcached', { hash: hashes, format: 'list' });
   }
 
   async createWebDl(link: string, name?: string): Promise<{ webdownload_id: number; hash: string }> {

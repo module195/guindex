@@ -143,7 +143,7 @@ export class StreamController {
 
   private config = ConfigService.loadConfig();
   private readonly resolveBaseUrl = this.config.baseUrl;
-  private readonly torboxStreamLimit = this.config.torboxStreamLimit ?? 12;
+  private readonly torboxStreamLimit = this.config.torboxStreamLimit;
 
   async handleStreamRequest(args: StreamRequest): Promise<StreamResponse> {
     if (STREAM_CACHE_TTL_MS === 0) {

@@ -8,7 +8,6 @@ import type { AppConfig } from '../models/config-model.js';
 export class ConfigService {
   static loadConfig(): AppConfig {
     const port = Number(process.env.PORT || 7000);
-    const logLevel = (process.env.LOG_LEVEL as AppConfig['logLevel']) || 'info';
 
     // BASE_URL > VERCEL_PROJECT_PRODUCTION_URL > VERCEL_URL > RENDER_EXTERNAL_URL > localhost
     const envBaseUrl =
@@ -29,7 +28,6 @@ export class ConfigService {
 
     const config: AppConfig = {
       port,
-      logLevel,
       baseUrl: normalizedBaseUrl,
       baseUrlIsFallback: !envBaseUrl,
       waitVideoUrl,
