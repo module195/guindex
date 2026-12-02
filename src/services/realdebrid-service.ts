@@ -19,6 +19,7 @@ import type { TorrentInfo, MagnetResponse, UnrestrictResponse } from '../models/
 import type { StreamContext } from '../models/source-model.js';
 import type { DirectLink } from '../models/debrid-model.js';
 import { BoundedMap } from '../utils/bounded-map.js';
+import { TokenCache } from '../utils/token-cache.js';
 import { debridApiToken } from './access-key.js';
 import { magnetHexHash } from '../utils/btih.js';
 import { parseNonNegativeInt } from '../utils/env.js';
@@ -28,12 +29,6 @@ interface AccountTorrent {
   id?: string;
   hash?: string;
   status?: string;
-}
-
-interface AccountHashesCacheEntry {
-  /** hash (minúsculo) → id do torrent baixado na conta ('' se o RD não mandou) */
-  torrents: Map<string, string>;
-  expires: number;
 }
 
 // ── Constants ────────────────────────────────────────────────────────────────
@@ -81,11 +76,9 @@ export class RealDebridService {
    * "disabled_endpoint") e não há substituto público. O único sinal confiável que resta
    * é a lista de torrents da própria conta: hash com status "downloaded" toca na hora.
    */
-  private static readonly ACCOUNT_HASHES_TTL_MS = 2 * 60 * 1000;
   private static readonly ACCOUNT_TORRENTS_LIMIT = 2500;
-  /** Chave = token, para a lista de um usuário nunca vazar para outro */
-  private static accountHashesCache = new BoundedMap<string, AccountHashesCacheEntry>(500);
-  private static accountHashesInFlight = new Map<string, Promise<Map<string, string> | undefined>>();
+  /** Hashes baixados na conta, em minúsculas → id do torrent ('' se o RD não mandou) */
+  private static accountHashesCache = new TokenCache<Map<string, string>>(2 * 60 * 1000);
   /** Após 401/403 em /torrents, pausa novas chamadas por este período */
   private static readonly ACCOUNT_TORRENTS_DISABLE_MS = parseNonNegativeInt(
     process.env.RD_ACCOUNT_TORRENTS_DISABLE_MS,
@@ -263,9 +256,9 @@ export class RealDebridService {
   /** Lista da conta já em memória, sem consultar o Real-Debrid; `undefined` se não houver. */
   static knownAccountTorrents(token: string): Map<string, string> | undefined {
     const now = Date.now();
-    const cached = this.accountHashesCache.get(token);
-    if (cached && cached.expires > now) {
-      return cached.torrents;
+    const cached = this.accountHashesCache.fresh(token);
+    if (cached) {
+      return cached;
     }
 
     const disabledUntil = this.accountTorrentsDisabledUntil.get(token);
@@ -284,16 +277,7 @@ export class RealDebridService {
       return known;
     }
 
-    const inFlight = this.accountHashesInFlight.get(token);
-    if (inFlight) {
-      return inFlight;
-    }
-
-    const promise = this.fetchAccountDownloadedTorrents(token).finally(() => {
-      this.accountHashesInFlight.delete(token);
-    });
-    this.accountHashesInFlight.set(token, promise);
-    return promise;
+    return this.accountHashesCache.shared(token, () => this.fetchAccountDownloadedTorrents(token));
   }
 
   /** Lista da conta; `undefined` quando ela não veio (o 401/403 conta como conta vazia). */
@@ -333,10 +317,7 @@ export class RealDebridService {
       return undefined;
     }
 
-    this.accountHashesCache.set(token, {
-      torrents,
-      expires: Date.now() + this.ACCOUNT_HASHES_TTL_MS
-    });
+    this.accountHashesCache.set(token, torrents);
     return torrents;
   }
 
