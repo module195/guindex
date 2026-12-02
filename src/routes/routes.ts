@@ -81,46 +81,28 @@ export function setupRoutes() {
   };
 
   /**
-   * ✅ Suporte a tokens do Real-Debrid no caminho
-   * Exemplo: /TOKEN/manifest.json
+   * Debrid do pedido. Os caminhos com token são /TOKEN/... (legado) e
+   * /PROVIDER/TOKEN/...; sem eles, vale o que vier na query ou nos cabeçalhos.
    */
-  fastify.all('/manifest.json', async (req, reply) => {
+  const debridSelectionFor = (req: FastifyRequest, params: { provider?: string; token?: string } = {}) => {
     const query = req.query as any;
-    const debridSelection = StreamService.resolveDebridSelection({
-      query,
-      headers: req.headers
-    });
-
-    sendManifest(reply, !!debridSelection.token);
-  });
-
-  // Caso com token simples no caminho (compatibilidade legada)
-  fastify.all('/:token/manifest.json', async (req, reply) => {
-    const { token } = req.params as { token: string };
-    const query = req.query as any;
-
-    const debridSelection = StreamService.resolveDebridSelection({
-      query,
+    return StreamService.resolveDebridSelection({
+      query: params.provider ? { ...query, debridProvider: params.provider, token: params.token } : query,
       headers: req.headers,
-      routeParams: { token }
+      routeParams: params.token ? { token: params.token } : undefined
     });
-    sendManifest(reply, !!debridSelection.token);
-  });
+  };
 
-  // Novo formato: /provider/token/manifest.json
-  fastify.all('/:provider/:token/manifest.json', async (req, reply) => {
-    const { provider, token } = req.params as { provider: string; token: string };
-    const query = req.query as any;
-
-    const debridSelection = StreamService.resolveDebridSelection({
-      query: { ...query, debridProvider: provider, token: token },
-      headers: req.headers,
-      routeParams: { token: token }
-    });
-
+  const manifestRoute = async (req: FastifyRequest, reply: FastifyReply) => {
+    const selection = debridSelectionFor(req, req.params as { provider?: string; token?: string });
     // Só no formato /torbox/TOKEN/: o Stremio pede catalog/meta relativos a esse caminho
-    sendManifest(reply, !!debridSelection.token, debridSelection.provider === 'torbox' && !!debridSelection.torboxToken);
-  });
+    const withLibrary = !!(req.params as { provider?: string }).provider &&
+      selection.provider === 'torbox' && !!selection.torboxToken;
+    sendManifest(reply, !!selection.token, withLibrary);
+  };
+  fastify.all('/manifest.json', manifestRoute);
+  fastify.all('/:token/manifest.json', manifestRoute);
+  fastify.all('/:provider/:token/manifest.json', manifestRoute);
 
   // ---------- Catálogo "Minha TorBox" (biblioteca da conta) ----------
   const libraryToken = (provider: string, token: string): string | undefined => {
@@ -214,87 +196,44 @@ export function setupRoutes() {
       .send(configController.generateConfigHTML(prefill, !!prefill, ConfigService.requestOrigin(req.headers, req.protocol)));
   });
 
-  // ✅ Caso sem token
+  const sendStreams = async (
+    req: FastifyRequest,
+    reply: FastifyReply,
+    selection: ReturnType<typeof debridSelectionFor>,
+    type: string,
+    id: string
+  ) => {
+    const fresh = (req.query as any)?.fresh;
+    try {
+      const extra = {
+        debridProvider: selection.provider,
+        token: selection.token,
+        torboxToken: selection.torboxToken,
+        realdebridToken: selection.realdebridToken,
+        requestBaseUrl: ConfigService.requestOrigin(req.headers, req.protocol),
+        forceFresh: fresh === '1' || fresh === 'true' || fresh === true ? true : undefined
+      };
+      const result = await streamController.handleStreamRequest({ type, id, extra });
+      reply.header('cache-control', StreamController.cacheControlFor(result, { type, id })).send(result);
+    } catch (error) {
+      console.error(`[GuIndex] ❌ Erro no endpoint de stream (${req.url.split('?')[0]}): ${error instanceof Error ? error.message : 'Unknown error'}`);
+      reply.send({ streams: [] });
+    }
+  };
+
   fastify.all('/stream/:type/:id.json', async (req, reply) => {
     const { type, id } = req.params as any;
-    const query = req.query as any;
-    const debridSelection = StreamService.resolveDebridSelection({
-      query,
-      headers: req.headers
-    });
-
-    try {
-      const extra: { realdebridToken?: string; torboxToken?: string; debridProvider?: string; requestBaseUrl?: string } = {
-        debridProvider: debridSelection.provider,
-        requestBaseUrl: ConfigService.requestOrigin(req.headers, req.protocol)
-      };
-      if (debridSelection.realdebridToken) {
-        extra.realdebridToken = debridSelection.realdebridToken;
-      }
-      if (debridSelection.torboxToken) {
-        extra.torboxToken = debridSelection.torboxToken;
-      }
-      if (query?.fresh === '1' || query?.fresh === 'true' || query?.fresh === true) {
-        (extra as { forceFresh?: boolean }).forceFresh = true;
-      }
-
-      const result = await streamController.handleStreamRequest({ type, id, extra });
-      reply.header('cache-control', StreamController.cacheControlFor(result, { type, id })).send(result);
-    } catch (error) {
-      console.error(`[GuIndex] ❌ Erro no endpoint de stream: ${error instanceof Error ? error.message : 'Unknown error'}`);
-      reply.send({ streams: [] });
-    }
+    await sendStreams(req, reply, debridSelectionFor(req), type, id);
   });
 
-  // Caso com token simples no caminho (compatibilidade legada)
   fastify.all('/:token/stream/:type/:id.json', async (req, reply) => {
     const { token, type, id } = req.params as any;
-    const query = req.query as any;
-
-    const debridSelection = StreamService.resolveDebridSelection({
-      query,
-      headers: req.headers,
-      routeParams: { token }
-    });
-
-    try {
-      const extra: { 
-        realdebridToken?: string; 
-        torboxToken?: string; 
-        debridProvider?: string;
-        token?: string;
-        forceFresh?: boolean;
-        requestBaseUrl?: string;
-      } = {
-        debridProvider: debridSelection.provider,
-        token: debridSelection.token,
-        torboxToken: debridSelection.torboxToken,
-        realdebridToken: debridSelection.realdebridToken,
-        requestBaseUrl: ConfigService.requestOrigin(req.headers, req.protocol)
-      };
-
-      if (query?.fresh === '1' || query?.fresh === 'true' || query?.fresh === true) {
-        extra.forceFresh = true;
-      }
-
-      const result = await streamController.handleStreamRequest({ type, id, extra });
-      reply.header('cache-control', StreamController.cacheControlFor(result, { type, id })).send(result);
-    } catch (error) {
-      console.error(`[GuIndex] ❌ Erro no endpoint de stream (legacy): ${error instanceof Error ? error.message : 'Unknown error'}`);
-      reply.send({ streams: [] });
-    }
+    await sendStreams(req, reply, debridSelectionFor(req, { token }), type, id);
   });
 
   // Novo formato: /provider/token/stream/:type/:id.json
   fastify.all('/:provider/:token/stream/:type/:id.json', async (req, reply) => {
     const { provider, token, type, id } = req.params as any;
-    const query = req.query as any;
-
-    const debridSelection = StreamService.resolveDebridSelection({
-      query: { ...query, debridProvider: provider, token: token },
-      headers: req.headers,
-      routeParams: { token: token }
-    });
 
     if (typeof id === 'string' && id.startsWith(LIBRARY_ID_PREFIX)) {
       const tbToken = libraryToken(provider, token);
@@ -315,32 +254,7 @@ export function setupRoutes() {
       return;
     }
 
-    try {
-      const extra: { 
-        realdebridToken?: string; 
-        torboxToken?: string; 
-        debridProvider?: string;
-        token?: string;
-        forceFresh?: boolean;
-        requestBaseUrl?: string;
-      } = {
-        debridProvider: debridSelection.provider,
-        token: debridSelection.token,
-        torboxToken: debridSelection.torboxToken,
-        realdebridToken: debridSelection.realdebridToken,
-        requestBaseUrl: ConfigService.requestOrigin(req.headers, req.protocol)
-      };
-
-      if (query?.fresh === '1' || query?.fresh === 'true' || query?.fresh === true) {
-        extra.forceFresh = true;
-      }
-
-      const result = await streamController.handleStreamRequest({ type, id, extra });
-      reply.header('cache-control', StreamController.cacheControlFor(result, { type, id })).send(result);
-    } catch (error) {
-      console.error(`[GuIndex] ❌ Erro no endpoint de stream (/provider/token): ${error instanceof Error ? error.message : 'Unknown error'}`);
-      reply.send({ streams: [] });
-    }
+    await sendStreams(req, reply, debridSelectionFor(req, { provider, token }), type, id);
   });
 
   const respondProbeSuccess = (reply: FastifyReply) => {

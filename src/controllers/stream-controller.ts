@@ -5,6 +5,7 @@
 import type { StremioStream, StreamRequest, StreamResponse } from '../models/stream-model.js';
 import { parseNonNegativeInt } from '../utils/env.js';
 import { BoundedMap } from '../utils/bounded-map.js';
+import { buildResolveUrl } from '../utils/resolve-url.js';
 import { btihToHex, magnetInfoHash, streamInfoHash } from '../utils/btih.js';
 import type { SourceStream, StreamContext } from '../models/source-model.js';
 import type { DebridProvider } from '../models/debrid-model.js';
@@ -855,20 +856,11 @@ export class StreamController {
     linkType?: 'torrent' | 'webdl';
   }): string {
     const { token, magnet, originalUrl, context, provider, linkType } = params;
-    const base = params.base.endsWith('/') ? params.base : `${params.base}/`;
-    
-    // Novo formato: /provider/token/resolve?magnet=...
-    const url = new URL(`${provider}/${token}/resolve`, base);
-    
-    if (magnet) url.searchParams.set('magnet', magnet);
-    if (originalUrl) url.searchParams.set('url', originalUrl);
-    if (linkType) url.searchParams.set('linkType', linkType);
-
-    const contextValue = StreamService.encodeStreamContext(context);
-    if (contextValue) {
-      url.searchParams.set('ctx', contextValue);
-    }
-
-    return url.toString();
+    return buildResolveUrl(params.base, provider ?? 'realdebrid', token, {
+      magnet,
+      url: originalUrl,
+      linkType,
+      ctx: StreamService.encodeStreamContext(context)
+    });
   }
 }
