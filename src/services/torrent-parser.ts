@@ -129,6 +129,8 @@ export class TorrentParser {
         if (!name) continue;
         indexers.push({
           name,
+          label: typeof rec.label === 'string' && rec.label.trim() ? rec.label.trim() : undefined,
+          site: typeof rec.site === 'string' && rec.site.trim() ? rec.site.trim() : undefined,
           supportsText: typeof rec.supports_text === 'boolean' ? rec.supports_text : undefined,
           supportsImdb: typeof rec.supports_imdb === 'boolean' ? rec.supports_imdb : undefined,
           healthy: rec.healthy !== false,
@@ -159,7 +161,9 @@ export class TorrentParser {
     };
   }
 
-  // Slugs do torrent-indexer (normalizeIndexerSlug) → nome legível para o formatter do AIOStreams.
+  // Slug → nome legível para o formatter do AIOStreams, quando o /sources?v=2
+  // não traz `label` (torrent-indexer anterior a 2026-12) ou o indexer foi
+  // desligado e o nome ainda aparece em documentos antigos do Meilisearch.
   static readonly INDEXER_LABEL_MAP: Record<string, string> = {
     'torrent-dos-filmes': 'Torrent dos Filmes',
     torrent_dos_filmes: 'Torrent dos Filmes',

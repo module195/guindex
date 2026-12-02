@@ -91,6 +91,10 @@ export interface IndexedTorrentFile {
 /** One entry of "indexers" in the torrent-indexer's /sources?v=2. */
 export interface IndexerCapability {
   name: string;
+  /** Nome para pessoas (v=2, torrent-indexer de 2026-12 em diante) */
+  label?: string;
+  /** URL base do site que o indexer raspa (v=2, idem) */
+  site?: string;
   /** undefined = unknown (old /sources without v=2): try every query */
   supportsText?: boolean;
   supportsImdb?: boolean;

@@ -1589,8 +1589,9 @@ export class TorrentIndexerProvider extends BaseSourceProvider {
 
   private getDomainToIndexerMap(): Record<string, string> {
     // Domínio (sem www, TLD, sufixo -vN, pontos e hífens) → indexer do
-    // torrent-indexer, para hosts que não batem com o nome do indexer. Os que
-    // batem (ex.: baixarapido.com) vêm do catálogo logo abaixo.
+    // torrent-indexer. O `site` de cada indexer no /sources?v=2 manda; a lista
+    // fixa vale para um torrent-indexer anterior a 2026-12, sem `site`, e para
+    // domínios antigos (bludvfilmes1) que ainda aparecem no Meilisearch.
     const map: Record<string, string> = {
       'bludv': 'bludv_ru',
       'bludvfilmes1': 'bludv_ru',
@@ -1612,8 +1613,21 @@ export class TorrentIndexerProvider extends BaseSourceProvider {
         }
       }
     }
+    for (const indexer of TorrentIndexerProvider.indexerCatalogCache?.indexers ?? []) {
+      const key = indexer.site ? siteKey(indexer.site) : undefined;
+      if (key) map[key] = this.parser.normalizeIndexerSlug(indexer.name);
+    }
     return map;
   }
+
+  /** Nome legível do indexer: o `label` do /sources?v=2 ou a tabela do parser. */
+  private indexerLabel(slug: string): string | undefined {
+    const fromCatalog = TorrentIndexerProvider.indexerCatalogCache?.indexers.find(
+      (indexer) => indexer.label && this.parser.normalizeIndexerSlug(indexer.name) === slug
+    )?.label;
+    return fromCatalog ?? this.parser.indexerLabel(slug);
+  }
+
 
   private extractIndexerRawName(torrent: TorrentLike): string | undefined {
     const record = torrent as Record<string, unknown>;
@@ -1632,14 +1646,8 @@ export class TorrentIndexerProvider extends BaseSourceProvider {
 
     const detailsUrl = record.details;
     if (typeof detailsUrl === 'string' && detailsUrl.startsWith('http')) {
-      try {
-        const host = new URL(detailsUrl).hostname.replace(/^www\./, '');
-        const baseDomain = host.replace(/\.[^.]+$/, '').replace(/-v?\d+$/, '').replace(/[.-]/g, '').toLowerCase();
-        const map = this.getDomainToIndexerMap();
-        const mapped = map[baseDomain];
-        if (mapped) return mapped;
-        return baseDomain || undefined;
-      } catch { /* ignore invalid URLs */ }
+      const baseDomain = siteKey(detailsUrl);
+      return baseDomain && (this.getDomainToIndexerMap()[baseDomain] ?? baseDomain);
     }
 
     return undefined;
@@ -1971,7 +1979,7 @@ export class TorrentIndexerProvider extends BaseSourceProvider {
 
   const rawIndexer = this.extractIndexerRawName(torrent);
   const indexerSlug = rawIndexer ? this.parser.normalizeIndexerSlug(rawIndexer) : undefined;
-  const indexerLabel = (indexerSlug && this.parser.indexerLabel(indexerSlug)) || sourceLabel;
+  const indexerLabel = (indexerSlug && this.indexerLabel(indexerSlug)) || sourceLabel;
 
   const stream: SourceStream = {
     name: nameLines.join('\n'),
@@ -2191,4 +2199,18 @@ export class TorrentIndexerProvider extends BaseSourceProvider {
     return best;
   }
 
+}
+
+/**
+ * Chave de um site pelo domínio: sem www, TLD, sufixo -vN, pontos e hífens
+ * ("https://starckfilmes-v29.com/" → "starckfilmes"). Os sites trocam de
+ * domínio assim, e a chave continua a mesma.
+ */
+function siteKey(url: string): string | undefined {
+  try {
+    const host = new URL(url).hostname.replace(/^www\./, '');
+    return host.replace(/\.[^.]+$/, '').replace(/-v?\d+$/, '').replace(/[.-]/g, '').toLowerCase() || undefined;
+  } catch {
+    return undefined;
+  }
 }
