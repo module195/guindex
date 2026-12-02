@@ -308,9 +308,15 @@ export class TorrentIndexerProvider extends BaseSourceProvider {
     // chegarem a tempo, a busca sai com o metadado vencido em memória ou só por
     // IMDb, e quando eles chegarem (dentro do prazo) as buscas por texto saem
     // (lateTitles, no fim da busca).
-    const metaPromise = this.fetchCinemetaMeta(type, metaLookupId, forceFresh).catch(() => undefined);
+    const metaPromise = this.fetchCinemetaMeta(type, metaLookupId, forceFresh).catch((error: unknown) => {
+      logReq(context, `⚠️ Metadados do Cinemeta falharam: ${error instanceof Error ? error.message : String(error)}`);
+      return undefined;
+    });
     const localizedPromise = parsed.imdbId
-      ? this.fetchLocalizedTitleCandidates(parsed.imdbId, forceFresh).catch(() => [] as string[])
+      ? this.fetchLocalizedTitleCandidates(parsed.imdbId, forceFresh).catch((error: unknown) => {
+          logReq(context, `⚠️ Títulos traduzidos falharam: ${error instanceof Error ? error.message : String(error)}`);
+          return [] as string[];
+        })
       : Promise.resolve<string[]>([]);
     const [freshMeta, freshLocalized] = await Promise.all([
       this.awaitWithin(metaPromise, META_BUDGET_MS, undefined),
@@ -503,7 +509,10 @@ export class TorrentIndexerProvider extends BaseSourceProvider {
       ).slice(0, PHASE3_MAX_QUERIES);
       if (phase3Queries.length > 0) {
         const phase3Promise = this.fetchFastestIndexersSearch(phase3Queries, remainingMs(), context)
-          .catch((): TorrentLike[] => []);
+          .catch((error: unknown): TorrentLike[] => {
+            logReq(context, `⚠️ Fase 3 falhou: ${error instanceof Error ? error.message : String(error)}`);
+            return [];
+          });
         const addPhase3Results = (results: TorrentLike[]) => {
           fetchedTorrents.push(...results);
           streams.push(
@@ -692,7 +701,9 @@ export class TorrentIndexerProvider extends BaseSourceProvider {
         const hashes = fresh.map((stream) => this.parser.getStreamInfoHash(stream));
         notifyLateResults(type, id, hashes.every(Boolean) ? (hashes as string[]) : undefined);
       })
-      .catch(() => undefined)
+      .catch((error: unknown) => {
+        logReq(context, `⚠️ Multi atrasado falhou: ${error instanceof Error ? error.message : String(error)}`);
+      })
       .finally(stopPending);
   }
 
@@ -1504,7 +1515,8 @@ export class TorrentIndexerProvider extends BaseSourceProvider {
       this.clearIndexerFailure(normalizedIndexer);
       this.recordIndexerPerformance(normalizedIndexer, Date.now() - startedAt, results.length);
       return results;
-    } catch {
+    } catch (error) {
+      console.warn(`[GuIndex] ⚠️ ${normalizedIndexer} falhou: ${error instanceof Error ? error.message : String(error)}`);
       this.recordIndexerFailure(normalizedIndexer);
       this.recordIndexerPerformance(normalizedIndexer, Date.now() - startedAt, 0);
       return [];
@@ -1767,8 +1779,9 @@ export class TorrentIndexerProvider extends BaseSourceProvider {
         }
         return result;
       }
-    } catch {
+    } catch (error) {
       // Erro do Cinemeta não derruba a busca, mas ela fica incompleta.
+      console.warn(`[GuIndex] Cinemeta falhou (${cacheKey}): ${error instanceof Error ? error.message : String(error)}`);
       noteIncompleteSearch();
     }
 

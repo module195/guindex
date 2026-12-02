@@ -166,7 +166,9 @@ export class StreamController {
       }
       if (now < cached.staleUntil) {
         console.info(`[GuIndex] ♻️ Stream do cache (antigo, atualizando em segundo plano): ${args.type}/${args.id}`);
-        void this.refreshStreams(key, args).catch(() => undefined);
+        void this.refreshStreams(key, args).catch((error: unknown) => {
+          console.warn(`[GuIndex] atualização em segundo plano falhou (${args.type}/${args.id}): ${error instanceof Error ? error.message : String(error)}`);
+        });
         return this.fromCache(key, cached);
       }
     }
@@ -493,7 +495,9 @@ export class StreamController {
       );
       const availabilityStart = Date.now();
       sources.settled = this.ensureDebridAvailability(processableStreams, selectedProvider, selectedToken).catch(
-        () => undefined
+        (error: unknown) => {
+          console.warn(`[GuIndex] checagem de cache no ${selectedProvider} falhou: ${error instanceof Error ? error.message : String(error)}`);
+        }
       );
       const availabilityDone = await finishesWithin(sources.settled, debridWaitMs);
       if (availabilityDone) {

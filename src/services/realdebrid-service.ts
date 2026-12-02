@@ -327,7 +327,8 @@ export class RealDebridService {
           }
         }
       }
-    } catch {
+    } catch (error) {
+      console.warn(`[RealDebrid] falha ao listar /torrents da conta: ${error instanceof Error ? error.message : String(error)}`);
       return undefined;
     }
 

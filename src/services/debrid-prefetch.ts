@@ -20,8 +20,14 @@ export function prefetchDebridAvailability(streams: SourceStream[], options?: So
   }
   if (hashes.size === 0) return;
   if (options?.debridProvider === 'torbox' && options.torboxToken) {
-    void TorboxService.checkCachedInfoHashes([...hashes], options.torboxToken).catch(() => undefined);
+    void TorboxService.checkCachedInfoHashes([...hashes], options.torboxToken).catch(warnPrefetch('TorBox'));
   } else if (options?.debridProvider === 'realdebrid' && options.realdebridToken) {
-    void RealDebridService.checkCachedInfoHashes([...hashes], options.realdebridToken).catch(() => undefined);
+    void RealDebridService.checkCachedInfoHashes([...hashes], options.realdebridToken).catch(warnPrefetch('RealDebrid'));
   }
+}
+
+function warnPrefetch(provider: string): (error: unknown) => void {
+  return (error) => {
+    console.warn(`[${provider}] prefetch da checagem de cache falhou: ${error instanceof Error ? error.message : String(error)}`);
+  };
 }

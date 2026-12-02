@@ -497,7 +497,8 @@ export class TorboxService {
       if (retry2) return retry2;
 
       return this.placeholderResult();
-    } catch {
+    } catch (error) {
+      console.warn(`[TorBox] WebDL falhou; devolvendo o vídeo de espera: ${error instanceof Error ? error.message : String(error)}`);
       return this.placeholderResult();
     }
   }
@@ -509,8 +510,9 @@ export class TorboxService {
       if (typeof link === 'string' && link.startsWith('http')) {
         return link;
       }
-    } catch {
-      // ignore
+    } catch (error) {
+      // Enquanto o arquivo não fica pronto o pedido de link falha; quem chama tenta de novo
+      console.debug(`[TorBox] pedido de link falhou: ${error instanceof Error ? error.message : String(error)}`);
     }
     return undefined;
   }
