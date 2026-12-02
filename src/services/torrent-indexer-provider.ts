@@ -6,7 +6,7 @@ import { Agent, getGlobalDispatcher, request, type Dispatcher } from 'undici';
 import { BaseSourceProvider, type SourceFetchOptions } from './base-source-provider.js';
 import { prefetchDebridAvailability } from './debrid-prefetch.js';
 import type { SourceStream, StreamContext } from '../models/source-model.js';
-import { TorrentParser } from './torrent-parser.js';
+import { TorrentParser, normalizeQuality } from './torrent-parser.js';
 import { filenameLanguageTag } from './audio-language.js';
 import { readJsonCapped } from '../utils/read-capped.js';
 import { redactSecrets } from '../utils/redact-secrets.js';
@@ -21,15 +21,11 @@ import type {
   LocalizedTitleCacheEntry,
   IndexerFailureState,
   IndexerPerformanceEntry,
-  FallbackSearchOptions,
   MatchContext,
 } from './torrent-indexer-shared.js';
+import { parseBoolean, parseNonNegativeInt, parsePositiveInt, readEnv } from '../utils/env.js';
 import {
-  parsePositiveInt,
-  parseNonNegativeInt,
   parseCsvSet,
-  parseBoolean,
-  readEnv,
   MAX_STREAMS,
   MAX_TEXT_QUERIES,
   MAX_COLLECT_PER_SOURCE,
@@ -55,13 +51,12 @@ import {
   noteIncompleteSearch,
 } from './torrent-indexer-shared.js';
 import { BoundedMap } from '../utils/bounded-map.js';
-import { selectBestFile } from './file-selection.js';
+import { magnetInfoHash, normalizeBtih, streamInfoHash } from '../utils/btih.js';
+import { MIN_VIDEO_BYTES, selectBestFile } from './file-selection.js';
 import { TorboxService } from './torbox-service.js';
 import type { TorboxTorrent } from './torbox-client.js';
 import { LIBRARY_ENABLED, LIBRARY_INDEXER_LABEL, LIBRARY_WAIT_MS } from './torbox-library.js';
 
-export { logReq } from './torrent-indexer-shared.js';
-const BACKGROUND_WARM_DELAY_MS = 2000;
 // Tetos dos caches em memória (antes cresciam sem limite durante a vida do processo)
 const CINEMETA_CACHE_MAX_ENTRIES = 2000;
 const SEARCH_CACHE_MAX_ENTRIES = 1000;
@@ -246,10 +241,6 @@ export class TorrentIndexerProvider extends BaseSourceProvider {
     process.env.TORRENT_INDEXER_FALLBACK_MAX_INDEXERS,
     0,
   );
-  private static readonly FALLBACK_PER_INDEXER_LIMIT = parsePositiveInt(
-    process.env.TORRENT_INDEXER_FALLBACK_PER_INDEXER_LIMIT,
-    0,
-  );
   private static readonly FALLBACK_INDEXER_CONCURRENCY = parsePositiveInt(
     process.env.TORRENT_INDEXER_FALLBACK_CONCURRENCY,
     5,
@@ -317,9 +308,15 @@ export class TorrentIndexerProvider extends BaseSourceProvider {
     // chegarem a tempo, a busca sai com o metadado vencido em memória ou só por
     // IMDb, e quando eles chegarem (dentro do prazo) as buscas por texto saem
     // (lateTitles, no fim da busca).
-    const metaPromise = this.fetchCinemetaMeta(type, metaLookupId, forceFresh).catch(() => undefined);
+    const metaPromise = this.fetchCinemetaMeta(type, metaLookupId, forceFresh).catch((error: unknown) => {
+      logReq(context, `⚠️ Metadados do Cinemeta falharam: ${error instanceof Error ? error.message : String(error)}`);
+      return undefined;
+    });
     const localizedPromise = parsed.imdbId
-      ? this.fetchLocalizedTitleCandidates(parsed.imdbId, forceFresh).catch(() => [] as string[])
+      ? this.fetchLocalizedTitleCandidates(parsed.imdbId, forceFresh).catch((error: unknown) => {
+          logReq(context, `⚠️ Títulos traduzidos falharam: ${error instanceof Error ? error.message : String(error)}`);
+          return [] as string[];
+        })
       : Promise.resolve<string[]>([]);
     const [freshMeta, freshLocalized] = await Promise.all([
       this.awaitWithin(metaPromise, META_BUDGET_MS, undefined),
@@ -512,7 +509,10 @@ export class TorrentIndexerProvider extends BaseSourceProvider {
       ).slice(0, PHASE3_MAX_QUERIES);
       if (phase3Queries.length > 0) {
         const phase3Promise = this.fetchFastestIndexersSearch(phase3Queries, remainingMs(), context)
-          .catch((): TorrentLike[] => []);
+          .catch((error: unknown): TorrentLike[] => {
+            logReq(context, `⚠️ Fase 3 falhou: ${error instanceof Error ? error.message : String(error)}`);
+            return [];
+          });
         const addPhase3Results = (results: TorrentLike[]) => {
           fetchedTorrents.push(...results);
           streams.push(
@@ -698,10 +698,12 @@ export class TorrentIndexerProvider extends BaseSourceProvider {
           `🕒 Multi chegou depois da resposta com ${fresh.length} streams novos${has4K ? ' (com 4K)' : ''}; ` +
             'o próximo pedido busca de novo',
         );
-        const hashes = fresh.map((stream) => this.parser.getStreamInfoHash(stream));
+        const hashes = fresh.map((stream) => streamInfoHash(stream));
         notifyLateResults(type, id, hashes.every(Boolean) ? (hashes as string[]) : undefined);
       })
-      .catch(() => undefined)
+      .catch((error: unknown) => {
+        logReq(context, `⚠️ Multi atrasado falhou: ${error instanceof Error ? error.message : String(error)}`);
+      })
       .finally(stopPending);
   }
 
@@ -1018,7 +1020,7 @@ export class TorrentIndexerProvider extends BaseSourceProvider {
           return;
         }
 
-        await this.fetchSearchResultsFromIndexers(query, undefined, context);
+        await this.fetchSearchResultsFromIndexers(query, context);
       }, `Raspagem Restante '${query}'`, context);
     }
   }
@@ -1027,7 +1029,6 @@ export class TorrentIndexerProvider extends BaseSourceProvider {
 
   private async fetchSearchResultsFromIndexers(
     query: string,
-    options?: FallbackSearchOptions,
     context?: MatchContext,
   ): Promise<TorrentLike[]> {
     if (!TorrentIndexerProvider.ENABLE_FALLBACK_INDEXER_SEARCH) {
@@ -1043,24 +1044,11 @@ export class TorrentIndexerProvider extends BaseSourceProvider {
     const defaultMaxIndexers = configuredMax > 0
       ? Math.min(configuredMax, indexers.length)
       : indexers.length;
-    const maxIndexers = options?.maxIndexers ?? defaultMaxIndexers;
-    const perIndexerLimit =
-      options?.perIndexerLimit ?? TorrentIndexerProvider.FALLBACK_PER_INDEXER_LIMIT;
-    const excluded = options?.excludeIndexers;
 
     const selected = indexers
-      .filter((name) => {
-        if (this.shouldSkipIndexer(name) || !this.indexerSupportsQuery(name, query)) {
-          return false;
-        }
-        if (!excluded || excluded.size === 0) {
-          return true;
-        }
-        const normalized = this.parser.normalizeIndexerSlug(name);
-        return !excluded.has(normalized);
-      })
+      .filter((name) => !this.shouldSkipIndexer(name) && this.indexerSupportsQuery(name, query))
       .sort((a, b) => this.compareIndexerPriority(a, b))
-      .slice(0, maxIndexers);
+      .slice(0, defaultMaxIndexers);
 
     if (selected.length === 0) {
       return [];
@@ -1527,7 +1515,8 @@ export class TorrentIndexerProvider extends BaseSourceProvider {
       this.clearIndexerFailure(normalizedIndexer);
       this.recordIndexerPerformance(normalizedIndexer, Date.now() - startedAt, results.length);
       return results;
-    } catch {
+    } catch (error) {
+      console.warn(`[GuIndex] ⚠️ ${normalizedIndexer} falhou: ${error instanceof Error ? error.message : String(error)}`);
       this.recordIndexerFailure(normalizedIndexer);
       this.recordIndexerPerformance(normalizedIndexer, Date.now() - startedAt, 0);
       return [];
@@ -1600,8 +1589,9 @@ export class TorrentIndexerProvider extends BaseSourceProvider {
 
   private getDomainToIndexerMap(): Record<string, string> {
     // Domínio (sem www, TLD, sufixo -vN, pontos e hífens) → indexer do
-    // torrent-indexer, para hosts que não batem com o nome do indexer. Os que
-    // batem (ex.: baixarapido.com) vêm do catálogo logo abaixo.
+    // torrent-indexer. O `site` de cada indexer no /sources?v=2 manda; a lista
+    // fixa vale para um torrent-indexer anterior a 2026-12, sem `site`, e para
+    // domínios antigos (bludvfilmes1) que ainda aparecem no Meilisearch.
     const map: Record<string, string> = {
       'bludv': 'bludv_ru',
       'bludvfilmes1': 'bludv_ru',
@@ -1623,8 +1613,21 @@ export class TorrentIndexerProvider extends BaseSourceProvider {
         }
       }
     }
+    for (const indexer of TorrentIndexerProvider.indexerCatalogCache?.indexers ?? []) {
+      const key = indexer.site ? siteKey(indexer.site) : undefined;
+      if (key) map[key] = this.parser.normalizeIndexerSlug(indexer.name);
+    }
     return map;
   }
+
+  /** Nome legível do indexer: o `label` do /sources?v=2 ou a tabela do parser. */
+  private indexerLabel(slug: string): string | undefined {
+    const fromCatalog = TorrentIndexerProvider.indexerCatalogCache?.indexers.find(
+      (indexer) => indexer.label && this.parser.normalizeIndexerSlug(indexer.name) === slug
+    )?.label;
+    return fromCatalog ?? this.parser.indexerLabel(slug);
+  }
+
 
   private extractIndexerRawName(torrent: TorrentLike): string | undefined {
     const record = torrent as Record<string, unknown>;
@@ -1643,14 +1646,8 @@ export class TorrentIndexerProvider extends BaseSourceProvider {
 
     const detailsUrl = record.details;
     if (typeof detailsUrl === 'string' && detailsUrl.startsWith('http')) {
-      try {
-        const host = new URL(detailsUrl).hostname.replace(/^www\./, '');
-        const baseDomain = host.replace(/\.[^.]+$/, '').replace(/-v?\d+$/, '').replace(/[.-]/g, '').toLowerCase();
-        const map = this.getDomainToIndexerMap();
-        const mapped = map[baseDomain];
-        if (mapped) return mapped;
-        return baseDomain || undefined;
-      } catch { /* ignore invalid URLs */ }
+      const baseDomain = siteKey(detailsUrl);
+      return baseDomain && (this.getDomainToIndexerMap()[baseDomain] ?? baseDomain);
     }
 
     return undefined;
@@ -1790,8 +1787,9 @@ export class TorrentIndexerProvider extends BaseSourceProvider {
         }
         return result;
       }
-    } catch {
+    } catch (error) {
       // Erro do Cinemeta não derruba a busca, mas ela fica incompleta.
+      console.warn(`[GuIndex] Cinemeta falhou (${cacheKey}): ${error instanceof Error ? error.message : String(error)}`);
       noteIncompleteSearch();
     }
 
@@ -1909,7 +1907,7 @@ export class TorrentIndexerProvider extends BaseSourceProvider {
     }
 
     const totalSize = this.parser.extractSize(torrent);
-    if (typeof totalSize === 'number' && totalSize > 0 && totalSize < TorrentIndexerProvider.MIN_VIDEO_SIZE) {
+    if (typeof totalSize === 'number' && totalSize > 0 && totalSize < MIN_VIDEO_BYTES) {
       return undefined;
     }
 
@@ -1952,7 +1950,7 @@ export class TorrentIndexerProvider extends BaseSourceProvider {
       (torrent as Record<string, unknown>).resolution ||
       this.parser.inferQualityFromTitle(displayTitle) ||
       this.parser.inferQualityFromTitle(rawTitle);
-    const quality = this.parser.normalizeQuality(rawQuality);
+    const quality = normalizeQuality(rawQuality);
     const releaseGroup =
       (torrent as Record<string, unknown>).releaseGroup ||
       (torrent as Record<string, unknown>).group ||
@@ -1981,7 +1979,7 @@ export class TorrentIndexerProvider extends BaseSourceProvider {
 
   const rawIndexer = this.extractIndexerRawName(torrent);
   const indexerSlug = rawIndexer ? this.parser.normalizeIndexerSlug(rawIndexer) : undefined;
-  const indexerLabel = (indexerSlug && this.parser.indexerLabel(indexerSlug)) || sourceLabel;
+  const indexerLabel = (indexerSlug && this.indexerLabel(indexerSlug)) || sourceLabel;
 
   const stream: SourceStream = {
     name: nameLines.join('\n'),
@@ -2037,10 +2035,10 @@ export class TorrentIndexerProvider extends BaseSourceProvider {
     (torrent as Record<string, unknown>).info_hash ||
     (torrent as Record<string, unknown>).hash ||
     (torrent as Record<string, unknown>).btih ||
-    this.parser.extractInfoHash(magnet);
+    magnetInfoHash(magnet);
 
   if (typeof infoHash === 'string' && infoHash) {
-    stream.infoHash = infoHash.trim().toLowerCase();
+    stream.infoHash = normalizeBtih(infoHash);
   }
 
   const trackers = (torrent as Record<string, unknown>).trackers;
@@ -2170,7 +2168,6 @@ export class TorrentIndexerProvider extends BaseSourceProvider {
   return stream;
 }
 
-  private static readonly MIN_VIDEO_SIZE = 5 * 1024 * 1024; // 5 MB — anything smaller is junk/ads
 
   private selectBestTorrentFile(torrent: TorrentLike, context: MatchContext): IndexedTorrentFile | undefined {
     const files = this.parser.extractFilesFromTorrent(torrent);
@@ -2195,11 +2192,25 @@ export class TorrentIndexerProvider extends BaseSourceProvider {
     );
 
     // Melhor arquivo pequeno demais: propaganda ou NFO, sem fileIdx
-    if (best && best.size !== undefined && best.size < TorrentIndexerProvider.MIN_VIDEO_SIZE) {
+    if (best && best.size !== undefined && best.size < MIN_VIDEO_BYTES) {
       return undefined;
     }
 
     return best;
   }
 
+}
+
+/**
+ * Chave de um site pelo domínio: sem www, TLD, sufixo -vN, pontos e hífens
+ * ("https://starckfilmes-v29.com/" → "starckfilmes"). Os sites trocam de
+ * domínio assim, e a chave continua a mesma.
+ */
+function siteKey(url: string): string | undefined {
+  try {
+    const host = new URL(url).hostname.replace(/^www\./, '');
+    return host.replace(/\.[^.]+$/, '').replace(/-v?\d+$/, '').replace(/[.-]/g, '').toLowerCase() || undefined;
+  } catch {
+    return undefined;
+  }
 }

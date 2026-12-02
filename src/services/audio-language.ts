@@ -8,7 +8,7 @@
  * Elite" virava alemão, "Já Era" japonês, "Casamento Grego" grego.
  */
 
-export function normalizeLanguageText(value: string): string {
+function normalizeLanguageText(value: string): string {
   return value
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
@@ -161,20 +161,27 @@ export function detectReleaseLanguages(releaseName: string): string[] {
 const PT_AUDIO_MARKER = /\b(pt ?br|brazilian|portuguese|portugues|dublado|dublada|dub|nacional|(dual|multi)( ?audio)?)\b/;
 const SUBTITLE_MARKER = /\b(legendado|legendada|leg|subbed)\b/;
 const NATIONAL_MARKER = /\bnacional\b/;
-// Sufixo de áudio que o torrent-indexer anexa ao título: "... (brazilian, eng)".
-const AUDIO_SUFFIX_CODES = /^[a-z0-9 ,-]+$/i;
+// Códigos que o torrent-indexer anexa ao título (AppendAudioTags, schema/audio.go): "Nome (brazilian, eng)".
+const AUDIO_SUFFIX_CODES = new Set([
+  'brazilian', 'eng', 'spa', 'fra', 'deu', 'ita', 'jpn', 'kor', 'chi', 'yue', 'rus', 'swe', 'srb', 'ukr',
+  'pol', 'tha', 'tur', 'hin', 'hun', 'fas', 'msa', 'nld', 'fin', 'dan', 'nor', 'isl', 'ell', 'ara', 'heb',
+  'vie', 'ind', 'fil', 'ben', 'tam', 'tel', 'guj', 'mar',
+]);
 
-/** Tira o sufixo de áudio "(brazilian, eng)" do fim de um título do torrent-indexer. */
+/** Tira o sufixo de áudio "(brazilian, eng)" do fim de um título do torrent-indexer, mesmo repetido. */
 export function stripAudioSuffix(title: string): string {
-  // Linear: AUDIO_SUFFIX com \s* nas duas pontas era quadrática numa sequência
-  // longa de espaços sem "(...)" no fim (auditoria 18/11).
-  const trimmed = title.trimEnd();
-  if (!trimmed.endsWith(')')) return title;
-  const open = trimmed.lastIndexOf('(');
-  if (open < 0) return title;
-  const inner = trimmed.slice(open + 1, -1);
-  if (!AUDIO_SUFFIX_CODES.test(inner)) return title;
-  return trimmed.slice(0, open).trimEnd();
+  // Sem regex: /\s*\(...\)\s*$/ era quadrática numa sequência longa de espaços (auditoria 18/11).
+  let stripped = title;
+  for (;;) {
+    const trimmed = stripped.trimEnd();
+    if (!trimmed.endsWith(')')) return stripped;
+    const open = trimmed.lastIndexOf('(');
+    if (open < 0) return stripped;
+    const inner = trimmed.slice(open + 1, -1);
+    const codes = inner.split(',').map((code) => code.trim()).filter(Boolean);
+    if (codes.length === 0 || !codes.every((code) => AUDIO_SUFFIX_CODES.has(code))) return stripped;
+    stripped = trimmed.slice(0, open).trimEnd();
+  }
 }
 
 /**
@@ -238,7 +245,6 @@ const AIOSTREAMS_PT_MARKER = /\b(pt ?br|brazilian|portuguese|portugues|dublado|d
 const AIOSTREAMS_SUBS_MARKER = /\b(subs?|subbed)\b/;
 // Marcas de inglês que o parser do AIOStreams reconhece (DUAL/MULTI ele lê como multi-áudio).
 const AIOSTREAMS_EN_MARKER = /\b(eng|english|dual|multi)\b/;
-const VIDEO_EXTENSION = /\.(mkv|mp4|avi|m4v|ts|m2ts|iso)$/i;
 
 /**
  * Marca de idioma para anexar ao behaviorHints.filename, que é onde o AIOStreams
@@ -275,7 +281,7 @@ export function appendFilenameTag(fileName: string, tag: string | undefined): st
   if (!tag) {
     return fileName;
   }
-  const extension = fileName.match(VIDEO_EXTENSION)?.[0] ?? '';
+  const extension = fileName.match(RELEASE_FILE_EXTENSION)?.[0] ?? '';
   const base = extension ? fileName.slice(0, -extension.length) : fileName;
   const separator = /\s/.test(base) ? ' ' : '.';
   const text = tag.split(' ').join(separator);
@@ -285,3 +291,82 @@ export function appendFilenameTag(fileName: string, tag: string | undefined): st
   }
   return `${base}${separator}${text}${extension}`;
 }
+
+/** Bandeira de cada idioma, pelo nome em minúsculas (português ou inglês). */
+export const LANGUAGE_FLAG_MAP: Record<string, string> = {
+  portugues: '🇧🇷',
+  portuguese: '🇧🇷',
+  'brazilian portuguese': '🇧🇷',
+  ingles: '🇺🇸',
+  english: '🇺🇸',
+  espanhol: '🇪🇸',
+  spanish: '🇪🇸',
+  frances: '🇫🇷',
+  french: '🇫🇷',
+  italiano: '🇮🇹',
+  italian: '🇮🇹',
+  alemao: '🇩🇪',
+  german: '🇩🇪',
+  japones: '🇯🇵',
+  japanese: '🇯🇵',
+  coreano: '🇰🇷',
+  korean: '🇰🇷',
+  chines: '🇨🇳',
+  chinese: '🇨🇳',
+  mandarim: '🇨🇳',
+  mandarin: '🇨🇳',
+  cantones: '🇭🇰',
+  cantonese: '🇭🇰',
+  russo: '🇷🇺',
+  russian: '🇷🇺',
+  hindi: '🇮🇳',
+  arabe: '🇸🇦',
+  arabic: '🇸🇦',
+  turco: '🇹🇷',
+  turkish: '🇹🇷',
+  polones: '🇵🇱',
+  polish: '🇵🇱',
+  sueco: '🇸🇪',
+  swedish: '🇸🇪',
+  noruegues: '🇳🇴',
+  norwegian: '🇳🇴',
+  dinamarques: '🇩🇰',
+  danish: '🇩🇰',
+  finlandes: '🇫🇮',
+  finnish: '🇫🇮',
+  tcheco: '🇨🇿',
+  czech: '🇨🇿',
+  hungaro: '🇭🇺',
+  hungarian: '🇭🇺',
+  ucraniano: '🇺🇦',
+  ukrainian: '🇺🇦',
+  tailandes: '🇹🇭',
+  thai: '🇹🇭',
+  vietnamita: '🇻🇳',
+  vietnamese: '🇻🇳',
+  holandes: '🇳🇱',
+  dutch: '🇳🇱',
+  grego: '🇬🇷',
+  greek: '🇬🇷',
+  hebraico: '🇮🇱',
+  hebrew: '🇮🇱',
+  romeno: '🇷🇴',
+  romanian: '🇷🇴',
+  bulgaro: '🇧🇬',
+  bulgarian: '🇧🇬',
+  croata: '🇭🇷',
+  croatian: '🇭🇷',
+  islandes: '🇮🇸',
+  icelandic: '🇮🇸',
+  persa: '🇮🇷',
+  persian: '🇮🇷',
+  farsi: '🇮🇷',
+  latin: '🇻🇦',
+  latim: '🇻🇦',
+};
+
+/**
+ * Extensão de arquivo no fim de um título ou nome de release. Lista curta de
+ * propósito: ".XviD" ou ".mpeg" no fim de um release é rótulo de codec.
+ */
+export const RELEASE_FILE_EXTENSION = /\.(mkv|mp4|avi|m4v|ts|m2ts|iso)$/i;

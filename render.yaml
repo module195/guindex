@@ -10,8 +10,6 @@ services:
         sync: false
       - key: PORT
         value: 7000
-      - key: LOG_LEVEL
-        value: info
       - key: NODE_ENV
         value: production
     healthCheckPath: /health

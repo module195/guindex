@@ -17,21 +17,18 @@ import { ConfigService } from './config-service.js';
 import { timeStep, timedSleep } from './playback-timing.js';
 import type { TorrentInfo, MagnetResponse, UnrestrictResponse } from '../models/realdebrid-model.js';
 import type { StreamContext } from '../models/source-model.js';
+import { DebridBlockedError, type DirectLink } from '../models/debrid-model.js';
 import { BoundedMap } from '../utils/bounded-map.js';
+import { TokenCache } from '../utils/token-cache.js';
 import { debridApiToken } from './access-key.js';
 import { magnetHexHash } from '../utils/btih.js';
+import { parseNonNegativeInt } from '../utils/env.js';
 import { selectBestFile } from './file-selection.js';
 
 interface AccountTorrent {
   id?: string;
   hash?: string;
   status?: string;
-}
-
-interface AccountHashesCacheEntry {
-  /** hash (minúsculo) → id do torrent baixado na conta ('' se o RD não mandou) */
-  torrents: Map<string, string>;
-  expires: number;
 }
 
 // ── Constants ────────────────────────────────────────────────────────────────
@@ -51,9 +48,9 @@ const RD_FAILED_STATUSES = new Set(['magnet_error', 'error', 'virus', 'dead']);
 const RD_INFRINGING_FILE_CODE = 35;
 
 /** O RD recusou o arquivo (error_code 35, "infringing_file"); tentar de novo não adianta. */
-export class RealDebridBlockedError extends Error {
+export class RealDebridBlockedError extends DebridBlockedError {
   constructor(message: string) {
-    super(message);
+    super(message, 'O Real-Debrid bloqueou este arquivo (infringing_file). Escolha outro stream.');
     this.name = 'RealDebridBlockedError';
   }
 }
@@ -73,39 +70,28 @@ function realDebridError(prefix: string, statusCode: number, body: string): Erro
   return new Error(message);
 }
 
-/** Extrai o btih (hex, minúsculo) de um magnet; base32 é convertido. */
-function magnetHash(magnet: string): string | undefined {
-  return magnetHexHash(magnet);
-}
-
 export class RealDebridService {
+  private static readonly ACCOUNT_TORRENTS_LIMIT = 2500;
   /**
+   * Hashes baixados na conta, em minúsculas → id do torrent ('' se o RD não mandou).
    * O Real-Debrid desativou /torrents/instantAvailability em nov/2024 (error_code 37,
    * "disabled_endpoint") e não há substituto público. O único sinal confiável que resta
    * é a lista de torrents da própria conta: hash com status "downloaded" toca na hora.
    */
-  private static readonly ACCOUNT_HASHES_TTL_MS = 2 * 60 * 1000;
-  private static readonly ACCOUNT_TORRENTS_LIMIT = 2500;
-  /** Chave = token, para a lista de um usuário nunca vazar para outro */
-  private static accountHashesCache = new BoundedMap<string, AccountHashesCacheEntry>(500);
-  private static accountHashesInFlight = new Map<string, Promise<Map<string, string> | undefined>>();
+  private static accountHashesCache = new TokenCache<Map<string, string>>(2 * 60 * 1000);
   /** Após 401/403 em /torrents, pausa novas chamadas por este período */
-  private static readonly ACCOUNT_TORRENTS_DISABLE_MS = (() => {
-    const parsed = Number.parseInt(process.env.RD_ACCOUNT_TORRENTS_DISABLE_MS ?? '', 10);
-    return Number.isFinite(parsed) && parsed >= 0 ? parsed : 10 * 60 * 1000;
-  })();
+  private static readonly ACCOUNT_TORRENTS_DISABLE_MS = parseNonNegativeInt(
+    process.env.RD_ACCOUNT_TORRENTS_DISABLE_MS,
+    10 * 60 * 1000
+  );
   /** Chave = token; com teto, porque 401/403 vem também de tokens inventados por anônimos */
   private static accountTorrentsDisabledUntil = new BoundedMap<string, number>(500);
   /**
    * Arquivos que o RD recusou com infringing_file. O bloqueio vale para o
    * conteúdo, não para a conta, então a chave é hash + episódio, sem token.
    */
-  private static readonly BLOCKED_TTL_MS = (() => {
-    const parsed = Number.parseInt(process.env.RD_BLOCKED_TTL_MS ?? '', 10);
-    return Number.isFinite(parsed) && parsed >= 0 ? parsed : 24 * 60 * 60 * 1000;
-  })();
-  private static readonly BLOCKED_MAX_ENTRIES = 5000;
-  private static blockedFiles = new Map<string, number>();
+  private static readonly BLOCKED_TTL_MS = parseNonNegativeInt(process.env.RD_BLOCKED_TTL_MS, 24 * 60 * 60 * 1000);
+  private static blockedFiles = new BoundedMap<string, number>(5000);
 
   private static blockedKey(hash: string, context?: StreamContext): string {
     const episode = context?.season !== undefined && context?.episode !== undefined
@@ -131,12 +117,6 @@ export class RealDebridService {
   static markBlocked(hash: string, context?: StreamContext): void {
     if (this.BLOCKED_TTL_MS === 0) {
       return;
-    }
-    if (this.blockedFiles.size >= this.BLOCKED_MAX_ENTRIES) {
-      const oldest = this.blockedFiles.keys().next().value;
-      if (oldest !== undefined) {
-        this.blockedFiles.delete(oldest);
-      }
     }
     this.blockedFiles.set(this.blockedKey(hash, context), Date.now() + this.BLOCKED_TTL_MS);
   }
@@ -276,9 +256,9 @@ export class RealDebridService {
   /** Lista da conta já em memória, sem consultar o Real-Debrid; `undefined` se não houver. */
   static knownAccountTorrents(token: string): Map<string, string> | undefined {
     const now = Date.now();
-    const cached = this.accountHashesCache.get(token);
-    if (cached && cached.expires > now) {
-      return cached.torrents;
+    const cached = this.accountHashesCache.fresh(token);
+    if (cached) {
+      return cached;
     }
 
     const disabledUntil = this.accountTorrentsDisabledUntil.get(token);
@@ -297,16 +277,7 @@ export class RealDebridService {
       return known;
     }
 
-    const inFlight = this.accountHashesInFlight.get(token);
-    if (inFlight) {
-      return inFlight;
-    }
-
-    const promise = this.fetchAccountDownloadedTorrents(token).finally(() => {
-      this.accountHashesInFlight.delete(token);
-    });
-    this.accountHashesInFlight.set(token, promise);
-    return promise;
+    return this.accountHashesCache.shared(token, () => this.fetchAccountDownloadedTorrents(token));
   }
 
   /** Lista da conta; `undefined` quando ela não veio (o 401/403 conta como conta vazia). */
@@ -341,21 +312,19 @@ export class RealDebridService {
           }
         }
       }
-    } catch {
+    } catch (error) {
+      console.warn(`[RealDebrid] falha ao listar /torrents da conta: ${error instanceof Error ? error.message : String(error)}`);
       return undefined;
     }
 
-    this.accountHashesCache.set(token, {
-      torrents,
-      expires: Date.now() + this.ACCOUNT_HASHES_TTL_MS
-    });
+    this.accountHashesCache.set(token, torrents);
     return torrents;
   }
 
   // ── Magnet → Direct URL ─────────────────────────────────────────────────
 
-  async processMagnetToDirectUrl(magnet: string, context?: StreamContext): Promise<string> {
-    const hash = magnetHash(magnet);
+  async processMagnetToDirectUrl(magnet: string, context?: StreamContext): Promise<DirectLink> {
+    const hash = magnetHexHash(magnet);
     if (hash && RealDebridService.isBlocked(hash, context)) {
       throw new RealDebridBlockedError(`Real-Debrid já recusou este arquivo (infringing_file): ${hash}`);
     }
@@ -370,7 +339,7 @@ export class RealDebridService {
     }
   }
 
-  private async resolveMagnet(magnet: string, context?: StreamContext): Promise<string> {
+  private async resolveMagnet(magnet: string, context?: StreamContext): Promise<DirectLink> {
     // Stream cacheado = torrent já baixado na conta. Reaproveitar evita uma
     // entrada nova na conta a cada play.
     const reused = await this.tryExistingTorrent(magnet, context).catch((error) => {
@@ -381,7 +350,7 @@ export class RealDebridService {
       return undefined;
     });
     if (reused) {
-      return reused;
+      return { url: reused, ready: true };
     }
 
     const { id: torrentId } = await this.addMagnet(magnet);
@@ -399,7 +368,6 @@ export class RealDebridService {
 
     console.debug(`[RD] selected file id=${selectedFile.id} path=${selectedFile.path} bytes=${selectedFile.bytes}`);
 
-    // Select file in RD
     await this.selectFiles(torrentId, String(selectedFile.id));
 
     // Cacheado no RD vira "downloaded" em pouco tempo: consultas curtas devolvem o
@@ -414,11 +382,11 @@ export class RealDebridService {
       currentInfo = await this.getTorrentInfo(torrentId);
     }
     if (currentInfo.status === 'downloaded') {
-      return await this.getDirectDownloadUrl(torrentId, currentInfo);
+      return { url: await this.getDirectDownloadUrl(torrentId, currentInfo), ready: true };
     }
 
-    // Still not ready, return placeholder video URL
-    return this.createPlaceholderUrl(torrentId);
+    // Ainda baixando: vídeo de espera
+    return { url: this.placeholderUrl(), ready: false };
   }
 
   /**
@@ -443,7 +411,7 @@ export class RealDebridService {
    * está entre os selecionados. Senão devolve undefined e o fluxo normal segue.
    */
   private async tryExistingTorrent(magnet: string, context?: StreamContext): Promise<string | undefined> {
-    const hash = magnetHash(magnet);
+    const hash = magnetHexHash(magnet);
     if (!hash) {
       return undefined;
     }
@@ -488,7 +456,7 @@ export class RealDebridService {
     return download;
   }
 
-  private createPlaceholderUrl(torrentId: string): string {
+  private placeholderUrl(): string {
     const config = ConfigService.loadConfig();
     return `${config.baseUrl}/placeholder/downloading.mp4`;
   }

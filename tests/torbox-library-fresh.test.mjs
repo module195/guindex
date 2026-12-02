@@ -63,7 +63,7 @@ TorrentIndexerProvider.cinemetaCache.set(`movie:${IMDB}`, { data: { name: 'Matri
 TorrentIndexerProvider.localizedTitleCache.set(IMDB, { ts: Date.now(), titles: ['Matrix'] });
 
 const expireAccountList = () => {
-  TorboxService.accountTorrents.get(TOKEN).expires = 0;
+  TorboxService.accountTorrents.expire(TOKEN);
 };
 // Deixa a releitura em segundo plano terminar
 const settle = () => new Promise((resolve) => setTimeout(resolve, 50));

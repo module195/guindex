@@ -102,7 +102,7 @@ test('Real-Debrid: torrent já na conta é reaproveitado, com o link do episódi
     season: 1,
     episode: 2,
   });
-  assert.equal(url, 'https://cdn.example/e02.mkv');
+  assert.deepEqual(url, { url: 'https://cdn.example/e02.mkv', ready: true });
   assert.deepEqual(unrestricted, ['l2']);
 });
 
@@ -126,7 +126,7 @@ test('Real-Debrid: hash fora da conta continua adicionando o magnet', async () =
     season: 1,
     episode: 2,
   });
-  assert.equal(url, 'https://cdn.example/new.mkv');
+  assert.deepEqual(url, { url: 'https://cdn.example/new.mkv', ready: true });
   assert.equal(added, 1);
 });
 

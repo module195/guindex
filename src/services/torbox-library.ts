@@ -11,7 +11,8 @@ import type { TorboxTorrent } from './torbox-client.js';
 import { TorboxService } from './torbox-service.js';
 import { TorrentParser } from './torrent-parser.js';
 import { isVideoFile } from './file-selection.js';
-import { parseBoolean, parseNonNegativeInt, readEnv } from './torrent-indexer-shared.js';
+import { parseBoolean, parseNonNegativeInt, readEnv } from '../utils/env.js';
+import { buildResolveUrl } from '../utils/resolve-url.js';
 
 export const LIBRARY_ID_PREFIX = 'gdxlib:';
 export const LIBRARY_CATALOG_ID = 'guindex.torbox.library';
@@ -321,11 +322,11 @@ export function openSubtitlesHash(value: string | undefined): string | undefined
 
 /** URL do resolve de um arquivo da conta: o play pede o link direto, sem createtorrent. */
 export function buildLibraryResolveUrl(base: string, token: string, ref: LibraryFileRef): string {
-  const url = new URL(`torbox/${encodeURIComponent(token)}/resolve`, base.endsWith('/') ? base : `${base}/`);
-  url.searchParams.set('linkType', 'library');
-  url.searchParams.set('torrentId', String(ref.torrentId));
-  if (ref.fileId !== undefined) url.searchParams.set('fileId', String(ref.fileId));
-  return url.toString();
+  return buildResolveUrl(base, 'torbox', token, {
+    linkType: 'library',
+    torrentId: String(ref.torrentId),
+    fileId: ref.fileId === undefined ? undefined : String(ref.fileId)
+  });
 }
 
 /** Stream de um item (ou arquivo) do catálogo "Minha TorBox". */

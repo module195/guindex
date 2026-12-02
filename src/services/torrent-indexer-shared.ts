@@ -1,3 +1,4 @@
+import { parseNonNegativeInt, parsePositiveInt } from '../utils/env.js';
 import { AsyncLocalStorage } from 'node:async_hooks';
 
 /**
@@ -90,6 +91,10 @@ export interface IndexedTorrentFile {
 /** One entry of "indexers" in the torrent-indexer's /sources?v=2. */
 export interface IndexerCapability {
   name: string;
+  /** Nome para pessoas (v=2, torrent-indexer de 2026-12 em diante) */
+  label?: string;
+  /** URL base do site que o indexer raspa (v=2, idem) */
+  site?: string;
   /** undefined = unknown (old /sources without v=2): try every query */
   supportsText?: boolean;
   supportsImdb?: boolean;
@@ -145,26 +150,6 @@ export interface IndexerPerformanceEntry {
   lastSeenAt: number;
 }
 
-export interface FallbackSearchOptions {
-  excludeIndexers?: Set<string>;
-  maxIndexers?: number;
-  perIndexerLimit?: number;
-  targetResults?: number;
-  timeoutMs?: number;
-  limitQueries?: number;
-  excludeNamesWithYear?: boolean;
-}
-
-export const parsePositiveInt = (value: string | undefined, fallback: number): number => {
-  const parsed = Number(value);
-  return Number.isFinite(parsed) && parsed > 0 ? Math.floor(parsed) : fallback;
-};
-
-export const parseNonNegativeInt = (value: string | undefined, fallback: number): number => {
-  const parsed = Number(value);
-  return Number.isFinite(parsed) && parsed >= 0 ? Math.floor(parsed) : fallback;
-};
-
 export const normalizeIndexerValue = (value: string): string =>
   value
     .normalize('NFD')
@@ -186,26 +171,6 @@ export const parseCsvSet = (value: string | undefined, defaults: string[] = []):
   return out;
 };
 
-export const parseBoolean = (value: string | undefined, fallback: boolean): boolean => {
-  if (value === undefined) return fallback;
-  const normalized = value.trim().toLowerCase();
-  if (['1', 'true', 'yes', 'on'].includes(normalized)) return true;
-  if (['0', 'false', 'no', 'off'].includes(normalized)) return false;
-  return fallback;
-};
-
-export const readEnv = (primary: string, legacy?: string): string | undefined => {
-  const primaryValue = process.env[primary];
-  if (primaryValue !== undefined) {
-    return primaryValue;
-  }
-
-  if (legacy) {
-    return process.env[legacy];
-  }
-
-  return undefined;
-};
 
 export const MAX_STREAMS = 240;
 export const MAX_TEXT_QUERIES = 12;
@@ -263,78 +228,6 @@ export const IMDB_QUERY_REGEX = /^tt\d+$/i;
 // "Episódio IV", "A Série Divergente".
 export const STRONG_EPISODE_REGEX =
   /\b(?:S\d{1,2}\s?E\d{1,3}|S\d{1,2}\b(?!\.\d)|\d{1,2}x\d{1,3}(?![\dp])|temporadas?\b|seasons?\b|epis[oó]dios?\s*\d|episodes?\s*\d|cap[ií]tulos?\s*\d|mini[\s-]?s+[eé]ries?|s[eé]rie\s+completa|complete\s+series|\d{1,2}[ªºa]\s*temp)/i;
-
-export const LANGUAGE_FLAG_MAP: Record<string, string> = {
-  portugues: '🇧🇷',
-  portuguese: '🇧🇷',
-  'brazilian portuguese': '🇧🇷',
-  ingles: '🇺🇸',
-  english: '🇺🇸',
-  espanhol: '🇪🇸',
-  spanish: '🇪🇸',
-  frances: '🇫🇷',
-  french: '🇫🇷',
-  italiano: '🇮🇹',
-  italian: '🇮🇹',
-  alemao: '🇩🇪',
-  german: '🇩🇪',
-  japones: '🇯🇵',
-  japanese: '🇯🇵',
-  coreano: '🇰🇷',
-  korean: '🇰🇷',
-  chines: '🇨🇳',
-  chinese: '🇨🇳',
-  mandarim: '🇨🇳',
-  mandarin: '🇨🇳',
-  cantones: '🇭🇰',
-  cantonese: '🇭🇰',
-  russo: '🇷🇺',
-  russian: '🇷🇺',
-  hindi: '🇮🇳',
-  arabe: '🇸🇦',
-  arabic: '🇸🇦',
-  turco: '🇹🇷',
-  turkish: '🇹🇷',
-  polones: '🇵🇱',
-  polish: '🇵🇱',
-  sueco: '🇸🇪',
-  swedish: '🇸🇪',
-  noruegues: '🇳🇴',
-  norwegian: '🇳🇴',
-  dinamarques: '🇩🇰',
-  danish: '🇩🇰',
-  finlandes: '🇫🇮',
-  finnish: '🇫🇮',
-  tcheco: '🇨🇿',
-  czech: '🇨🇿',
-  hungaro: '🇭🇺',
-  hungarian: '🇭🇺',
-  ucraniano: '🇺🇦',
-  ukrainian: '🇺🇦',
-  tailandes: '🇹🇭',
-  thai: '🇹🇭',
-  vietnamita: '🇻🇳',
-  vietnamese: '🇻🇳',
-  holandes: '🇳🇱',
-  dutch: '🇳🇱',
-  grego: '🇬🇷',
-  greek: '🇬🇷',
-  hebraico: '🇮🇱',
-  hebrew: '🇮🇱',
-  romeno: '🇷🇴',
-  romanian: '🇷🇴',
-  bulgaro: '🇧🇬',
-  bulgarian: '🇧🇬',
-  croata: '🇭🇷',
-  croatian: '🇭🇷',
-  islandes: '🇮🇸',
-  icelandic: '🇮🇸',
-  persa: '🇮🇷',
-  persian: '🇮🇷',
-  farsi: '🇮🇷',
-  latin: '🇻🇦',
-  latim: '🇻🇦',
-};
 
 export interface MatchContext {
   parsed: ParsedIdInfo;
@@ -410,12 +303,10 @@ interface SearchHealth {
   incomplete: boolean;
 }
 const searchHealth = new AsyncLocalStorage<SearchHealth>();
-let lastIncompleteSearchAt = 0;
 
 export function noteIncompleteSearch(): void {
   const health = searchHealth.getStore();
   if (health) health.incomplete = true;
-  else lastIncompleteSearchAt = Date.now();
 }
 
 /**
@@ -427,7 +318,3 @@ export function runWithSearchHealth<T>(fn: () => Promise<T>): { done: Promise<T>
   return { done: searchHealth.run(health, fn), incomplete: () => health.incomplete };
 }
 
-/** Alguma busca fora de pedido ficou incompleta a partir de `since` (ms de época)? */
-export function searchIncompleteSince(since: number): boolean {
-  return lastIncompleteSearchAt >= since;
-}

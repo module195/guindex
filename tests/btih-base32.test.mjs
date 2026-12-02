@@ -30,3 +30,12 @@ test('o stream com magnet base32 gera resolve com hex', () => {
   const magnet = controller.extractStreamMagnet({ magnet: `magnet:?xt=urn:btih:${B32}`, infoHash: HEX });
   assert.equal(magnet, `magnet:?xt=urn:btih:${HEX}`);
 });
+
+test('o info hash do stream sai em hex com magnet base32 e sem infoHash', async () => {
+  // O prefetch e a checagem de cache do controller usam esta mesma chave
+  const { streamInfoHash } = await import('../dist/utils/btih.js');
+  assert.equal(streamInfoHash({ magnet: `magnet:?xt=urn:btih:${B32}&dn=x` }), HEX);
+  assert.equal(streamInfoHash({ url: `magnet:?xt=urn:btih:${B32}` }), HEX);
+  assert.equal(streamInfoHash({ infoHash: ` ${HEX.toUpperCase()} `, magnet: 'magnet:?xt=urn:btih:outro' }), HEX);
+  assert.equal(streamInfoHash({ url: 'https://x/y' }), undefined);
+});

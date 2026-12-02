@@ -2,10 +2,11 @@
  * Stream Service
  */
 
-import type { DebridProvider } from '../models/debrid-model.js';
+import { DEFAULT_DEBRID_PROVIDER, type DebridProvider } from '../models/debrid-model.js';
 import type { SourceStream, StreamContext } from '../models/source-model.js';
 import type { StremioStream, StremioStreamBehaviorHints } from '../models/stream-model.js';
-import { appendFilenameTag, detectReleaseLanguages } from './audio-language.js';
+import { LANGUAGE_FLAG_MAP, appendFilenameTag, detectReleaseLanguages } from './audio-language.js';
+import { streamInfoHash } from '../utils/btih.js';
 
 /** Limite de trackers por stream: o bastante para achar peers sem inchar a resposta */
 const MAX_STREAM_TRACKERS = 15;
@@ -114,8 +115,8 @@ const LANGUAGE_DISPLAY_ALIASES: Record<string, string> = {
 interface StreamMetadataOptions {
   fallbackMagnet?: string;
   forceNotWebReady?: boolean;
-  realDebridReady?: boolean;
-  torboxReady?: boolean;
+  /** O debrid já tem o torrent (cacheado); padrão: `cached` do stream */
+  debridReady?: boolean;
   debridProvider?: DebridProvider;
   /** true quando a URL resolve via debrid (há token); padrão: qualquer URL que não seja magnet */
   viaDebrid?: boolean;
@@ -131,10 +132,8 @@ export class StreamService {
     const fallbackTitle = displayFileName || sourceStream.title || 'Unknown file';
     const displayTitle = displayFileName || sourceStream.title || fallbackTitle;
     const normalizedLanguages = StreamService.detectLanguages(sourceStream);
-    const debridProvider = options?.debridProvider ?? 'realdebrid';
-    const rdReady = options?.realDebridReady ?? sourceStream.cached ?? false;
-    const tbReady = options?.torboxReady ?? sourceStream.cached ?? false;
-    const isReady = debridProvider === 'torbox' ? tbReady : rdReady;
+    const debridProvider = options?.debridProvider ?? DEFAULT_DEBRID_PROVIDER;
+    const isReady = options?.debridReady ?? sourceStream.cached ?? false;
     const providerLabel = debridProvider === 'torbox' ? 'TB' : 'RD';
     const readyLabel =
       debridProvider === 'torbox'
@@ -154,7 +153,6 @@ export class StreamService {
 
     const langFlags = StreamService.buildLanguageTag(normalizedLanguages);
     const flagString = langFlags ? ` ${langFlags}` : '';
-    const baseName = sourceStream.name || `[GuIndex] ${displayTitle}`;
     const providerName = 'GuIndex';
     // Sem token a URL é o magnet (P2P): o rótulo [RD]/[TB] faria o parser do AIOStreams
     // tratar o stream como debrid.
@@ -169,7 +167,6 @@ export class StreamService {
       displayName = `${labelPrefix ? `${labelPrefix} ` : ''}${providerName}${flagString}\n${qualityStr}`;
     }
 
-    // Build rich description
     const richInfo: string[] = [];
     if (sourceStream.inLibrary) {
       richInfo.push('🗃️ Já está na sua TorBox');
@@ -204,7 +201,7 @@ export class StreamService {
       metadata.title = `${formattedTitle}\n\n${richInfo.join('\n')}`;
     }
 
-    const infoHash = StreamService.extractInfoHash(sourceStream);
+    const infoHash = streamInfoHash(sourceStream);
     // Também no link de resolve do debrid: o AIOStreams deduplica por hash:fileIdx e o
     // Reconfigure Service só atua em streams debrid com infoHash.
     if (infoHash) {
@@ -302,27 +299,13 @@ export class StreamService {
     return metadata;
   }
 
-  private static readonly LANGUAGE_FLAG_MAP: Record<string, string> = {
-    portugues: '🇧🇷', portuguese: '🇧🇷', 'brazilian portuguese': '🇧🇷',
-    ingles: '🇺🇸', english: '🇺🇸',
-    espanhol: '🇪🇸', spanish: '🇪🇸',
-    frances: '🇫🇷', french: '🇫🇷',
-    italiano: '🇮🇹', italian: '🇮🇹',
-    alemao: '🇩🇪', german: '🇩🇪',
-    japones: '🇯🇵', japanese: '🇯🇵',
-    coreano: '🇰🇷', korean: '🇰🇷',
-    chines: '🇨🇳', chinese: '🇨🇳', mandarim: '🇨🇳', mandarin: '🇨🇳',
-    russo: '🇷🇺', russian: '🇷🇺',
-    hindi: '🇮🇳'
-  };
-
   private static buildLanguageTag(languages?: string[]): string | undefined {
     if (!languages || languages.length === 0) {
       return undefined;
     }
 
     const flags = languages
-      .map((lang) => StreamService.LANGUAGE_FLAG_MAP[lang.toLowerCase()])
+      .map((lang) => LANGUAGE_FLAG_MAP[lang.toLowerCase()])
       .filter((flag): flag is string => Boolean(flag));
 
     if (flags.length === 0) {
@@ -453,19 +436,6 @@ export class StreamService {
     }
     for (const tracker of stream.trackers ?? []) add(tracker);
     return [...trackers.map((tracker) => `tracker:${tracker}`), `dht:${infoHash}`];
-  }
-
-  private static extractInfoHash(stream: SourceStream): string | undefined {
-    if (typeof stream.infoHash === 'string' && stream.infoHash.trim()) {
-      return stream.infoHash.trim().toLowerCase();
-    }
-
-    const magnet = stream.magnet || (stream.url?.startsWith('magnet:') ? stream.url : undefined);
-    if (!magnet) return undefined;
-
-    const match = magnet.match(/xt=urn:btih:([^&]+)/i);
-    if (!match?.[1]) return undefined;
-    return match[1].trim().toLowerCase();
   }
 
   private static sanitizeGroup(group?: string): string | undefined {

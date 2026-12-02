@@ -48,7 +48,7 @@ test('com 0, o Real-Debrid usa a lista da conta já em memória', async () => {
   const token = 'rd-tok-0123456789abcdef';
   SourceService.fetchStreamsFromAllSources = async () =>
     [KNOWN, SLOW].map((hash) => ({ title: `${hash}.1080p.mkv`, magnet: `magnet:?xt=urn:btih:${hash}`, infoHash: hash, source: 'betor' }));
-  RealDebridService.accountHashesCache.set(token, { torrents: new Map([[KNOWN, 'id1']]), expires: Date.now() + 60_000 });
+  RealDebridService.accountHashesCache.set(token, new Map([[KNOWN, 'id1']]));
 
   const result = await new StreamController().handleStreamRequest({
     type: 'movie',

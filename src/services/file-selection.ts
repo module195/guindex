@@ -16,9 +16,13 @@ export interface SelectableFile {
   bytes: number;
 }
 
-/** Arquivos menores que isso são propaganda, sample ou lixo. */
+/** Arquivo menor que isso é propaganda ou amostra, não o vídeo. */
 export const MIN_VIDEO_BYTES = 5 * 1024 * 1024;
 
+/**
+ * Extensão de arquivo de vídeo, no fim do nome, para escolher arquivo dentro
+ * do torrent. Num título de release vale RELEASE_FILE_EXTENSION (audio-language).
+ */
 const VIDEO_EXTENSIONS =
   /\.(mp4|mkv|mov|avi|ts|m4v|m2ts|wmv|flv|webm|divx|xvid|vob|iso|3gp|ogv|rmvb|mpg|mpeg)$/i;
 

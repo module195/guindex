@@ -1,11 +1,13 @@
 ---
 name: debrid-apis
-description: Referência de como o guindex usa as APIs do TorBox e do Real-Debrid (endpoints, checagem de cache, play, erros conhecidos). Use ao mexer em torbox-client.ts, torbox-service.ts, realdebrid-service.ts, debrid-prefetch.ts ou ao depurar stream que não toca.
+description: Referência de como o guindex usa as APIs do TorBox e do Real-Debrid (endpoints, checagem de cache, play, erros conhecidos). Use ao mexer em debrid.ts, torbox-client.ts, torbox-service.ts, realdebrid-service.ts, debrid-prefetch.ts ou ao depurar stream que não toca.
 ---
 
 # APIs de debrid no guindex
 
 Confira sempre o código atual: os trechos abaixo apontam onde olhar, não substituem a leitura.
+
+Quem usa o debrid (stream-controller, `/resolve`, prefetch) passa por `src/services/debrid.ts`: `debridBackend(provider)` devolve um `DebridBackend` com `checkCached`, `knownAvailability`, `isBlocked` e `resolvePlayback` (`{url, ready}`, `ready: false` é o vídeo de espera), mais `playsHttpLinks` (só TorBox toca WebDL) e `trimsResponse` (só TorBox corta a lista). Diferença nova entre os provedores entra ali, não num `if` em quem chama.
 
 ## TorBox (`src/services/torbox-client.ts`, base `https://api.torbox.app`)
 

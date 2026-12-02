@@ -7,6 +7,9 @@ import { BaseSourceProvider, type SourceFetchOptions } from './base-source-provi
 import type { SourceStream } from '../models/source-model.js';
 import { DEBRID_MARGIN_MS, REQUEST_BUDGET_MS } from './torrent-indexer-shared.js';
 import { readJsonCapped } from '../utils/read-capped.js';
+import { parsePositiveInt } from '../utils/env.js';
+import { normalizeQuality } from './torrent-parser.js';
+import { streamInfoHash } from '../utils/btih.js';
 
 /** Tetos da resposta de um addon externo, aplicados antes da normalização síncrona. */
 const ADDON_MAX_BODY_BYTES = 2 * 1024 * 1024;
@@ -65,11 +68,6 @@ const LANGUAGE_ALIASES: Record<string, string> = {
   hindi: 'Hindi',
 };
 
-const parsePositiveInt = (value: string | undefined, fallback: number): number => {
-  const parsed = Number.parseInt(value ?? '', 10);
-  return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
-};
-
 // Padrão: o mesmo prazo da busca do GuIndex (orçamento do pedido menos a margem
 // do debrid), para um addon lento não segurar a resposta inteira.
 export const ADDON_TIMEOUT_MS = parsePositiveInt(
@@ -102,7 +100,6 @@ export class StremioAddonProvider extends BaseSourceProvider {
     const data = await readJsonCapped(response.body, ADDON_MAX_BODY_BYTES) as { streams?: unknown };
     const streams = Array.isArray(data?.streams) ? data.streams.slice(0, ADDON_MAX_STREAMS) : [];
 
-    // Attach source name to each stream
     return streams
       .filter((stream): stream is SourceStream => !!stream && typeof stream === 'object')
       .map((stream) => normalizeStream(stream, this.name));
@@ -403,29 +400,13 @@ function pickQuality(existing: string | undefined, lines: string[]): string | un
     return normalizedExisting;
   }
 
-  const combined = lines.join(' ');
-  const match = combined.match(RESOLUTION_REGEX);
-  if (match?.[1]) {
-    return match[1].toLowerCase();
-  }
-
-  if (/\b4k\b/i.test(combined)) {
-    return '2160p';
-  }
-
-  return undefined;
+  return normalizeResolution(lines.join(' '));
 }
 
 function normalizeResolution(value?: string): string | undefined {
   if (!value) return undefined;
-  const match = value.match(RESOLUTION_REGEX);
-  if (match?.[1]) {
-    return match[1].toLowerCase();
-  }
-  if (/\b4k\b/i.test(value)) {
-    return '2160p';
-  }
-  return undefined;
+  const match = value.match(RESOLUTION_REGEX)?.[1] ?? value.match(/\b4k\b/i)?.[0];
+  return match ? normalizeQuality(match) : undefined;
 }
 
 function pickSize(
@@ -491,13 +472,9 @@ function pickInfoHash(
   url: string | undefined,
   bingeGroup: string | undefined
 ): string | undefined {
-  if (existing && existing.trim()) {
-    return existing.trim().toLowerCase();
-  }
-
-  const magnetHash = extractInfoHashFromMagnet(magnet ?? url);
-  if (magnetHash) {
-    return magnetHash.toLowerCase();
+  const hash = streamInfoHash({ infoHash: existing, magnet, url });
+  if (hash) {
+    return hash;
   }
 
   if (bingeGroup) {
@@ -509,13 +486,6 @@ function pickInfoHash(
   }
 
   return undefined;
-}
-
-function extractInfoHashFromMagnet(candidate?: string): string | undefined {
-  if (!candidate) return undefined;
-  if (!candidate.startsWith('magnet:')) return undefined;
-  const match = candidate.match(/xt=urn:btih:([^&]+)/i);
-  return match?.[1];
 }
 
 function pickLanguages(existing: string[] | undefined, lines: string[]): string[] {

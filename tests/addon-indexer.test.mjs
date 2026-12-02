@@ -37,3 +37,19 @@ test('stream sem indexer nem fonte não herda o host do link de resolve', () => 
   assert.notEqual(meta.behaviorHints?.indexer, 'guindex.example.com');
   assert.equal(meta.behaviorHints?.indexer, undefined);
 });
+
+test('4K de addon sai com o mesmo rótulo de qualidade do torrent-indexer', async () => {
+  mockAgent
+    .get('https://addon.example.com')
+    .intercept({ path: '/stream/movie/tt1160419.json' })
+    .reply(200, {
+      streams: [
+        { name: 'Dublado\n2160p', title: 'Duna 2160p', infoHash: HASH },
+        { name: 'Dublado\n4K', title: 'Duna 4K HDR', infoHash: HASH.replace('0', '1') },
+      ],
+    });
+
+  const provider = new StremioAddonProvider('Mico-Leão Dublado', 'https://addon.example.com');
+  const streams = await provider.getStreams('movie', 'tt1160419');
+  assert.deepEqual(streams.map((s) => s.quality), ['4K', '4K']);
+});

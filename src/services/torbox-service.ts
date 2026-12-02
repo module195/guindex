@@ -12,10 +12,13 @@
 
 import { ConfigService } from './config-service.js';
 import { magnetHexHash } from '../utils/btih.js';
+import { parsePositiveInt } from '../utils/env.js';
 import type { StreamContext } from '../models/source-model.js';
+import type { DirectLink } from '../models/debrid-model.js';
 import { TorboxClient, type TorboxFile, type TorboxTorrent, type TorboxWebDl } from './torbox-client.js';
 import { timedSleep } from './playback-timing.js';
 import { BoundedMap } from '../utils/bounded-map.js';
+import { TokenCache } from '../utils/token-cache.js';
 import { selectBestFile } from './file-selection.js';
 
 type AvailabilityCacheEntry = { cached: boolean; expires: number };
@@ -46,16 +49,12 @@ export interface TorboxAvailability {
 // Timeout da consulta ao checkcached. Fica bem acima do que o /stream espera por
 // ela: quem pediu desiste no próprio prazo, e a consulta termina em segundo plano
 // e enche o cache de disponibilidade para o próximo pedido.
-const CHECK_CACHED_TIMEOUT_MS = (() => {
-  const parsed = Number.parseInt(process.env.TORBOX_CHECKCACHED_TIMEOUT_MS ?? '', 10);
-  return Number.isFinite(parsed) && parsed > 0 ? parsed : 15_000;
-})();
+const CHECK_CACHED_TIMEOUT_MS = parsePositiveInt(process.env.TORBOX_CHECKCACHED_TIMEOUT_MS, 15_000);
 
 /** Lista da conta: hash minúsculo → id (para reaproveitar no play) e os itens crus (biblioteca). */
 interface AccountSnapshot {
   torrents: Map<string, number>;
   items: TorboxTorrent[];
-  expires: number;
   /** Hashes que já podem tocar (a biblioteca) */
   readyHashes: Set<string>;
   /** Muda quando a biblioteca ganha um torrent pronto; o cache do /stream compara com ela */
@@ -69,9 +68,7 @@ function isLibraryReady(torrent: TorboxTorrent): boolean {
   return torrent.download_state === 'cached' || torrent.download_state === 'completed';
 }
 
-export interface TorboxDirectResult {
-  url: string;
-  ready: boolean;
+export interface TorboxDirectResult extends DirectLink {
   fileName?: string;
   size?: number;
 }
@@ -94,21 +91,16 @@ export class TorboxService {
    * Torrents da conta por token (hash minúsculo → id). Reaproveitar o torrent
    * evita um createtorrent a cada play.
    */
-  private static readonly ACCOUNT_TORRENTS_TTL_MS = 2 * 60 * 1000;
-  private static accountTorrents = new BoundedMap<string, AccountSnapshot>(500);
-  private static accountTorrentsInFlight = new Map<string, Promise<AccountSnapshot>>();
+  private static accountTorrents = new TokenCache<AccountSnapshot>(2 * 60 * 1000);
   private static accountVersionSeq = 0;
 
   private client: TorboxClient;
-  private waitVideoUrl?: string;
   /** IP público do usuário: o TorBox escolhe o CDN mais perto dele, não do servidor */
   private userIp?: string;
 
   constructor(private token: string, options?: { userIp?: string }) {
     this.client = new TorboxClient({ token });
     this.userIp = options?.userIp;
-    const config = ConfigService.loadConfig();
-    this.waitVideoUrl = config.waitVideoUrl;
   }
 
   // ---------- Instant availability ----------
@@ -367,8 +359,8 @@ export class TorboxService {
   private async findOrCreateTorrent(magnet: string): Promise<number> {
     const hash = magnetHexHash(magnet);
     if (hash) {
-      const existing = await this.getAccountTorrents()
-        .then((torrents) => torrents.get(hash))
+      const existing = await TorboxService.loadAccount(this.token)
+        .then((account) => account.torrents.get(hash))
         .catch((error) => {
           console.warn('[TorBox] falha ao listar torrents da conta; criando o torrent:', error);
           return undefined;
@@ -381,13 +373,9 @@ export class TorboxService {
 
     const { torrent_id } = await this.client.createTorrent(magnet);
     if (hash) {
-      TorboxService.accountTorrents.get(this.token)?.torrents.set(hash, torrent_id);
+      TorboxService.accountTorrents.last(this.token)?.torrents.set(hash, torrent_id);
     }
     return torrent_id;
-  }
-
-  private async getAccountTorrents(): Promise<Map<string, number>> {
-    return (await TorboxService.loadAccount(this.token)).torrents;
   }
 
   /**
@@ -405,7 +393,7 @@ export class TorboxService {
    * anterior não tinha.
    */
   static accountLibraryVersion(token: string): number | undefined {
-    return this.accountTorrents.get(token)?.version;
+    return this.accountTorrents.last(token)?.version;
   }
 
   /** Esquece a lista da conta do token: o próximo pedido busca de novo (ação "Atualizar"). */
@@ -425,17 +413,10 @@ export class TorboxService {
 
   /** Lista da conta por token, com cache curto e uma consulta por vez. */
   private static loadAccount(token: string): Promise<AccountSnapshot> {
-    const cached = this.accountTorrents.get(token);
-    if (cached && cached.expires > Date.now()) {
-      return Promise.resolve(cached);
-    }
-    const inFlight = this.accountTorrentsInFlight.get(token);
-    if (inFlight) {
-      return inFlight;
-    }
-    const pending = new TorboxClient({ token })
-      .listTorrents()
-      .then((list) => {
+    const cached = this.accountTorrents.fresh(token);
+    if (cached) return Promise.resolve(cached);
+    return this.accountTorrents.shared(token, () =>
+      new TorboxClient({ token }).listTorrents().then((list) => {
         const torrents = new Map<string, number>();
         const items: TorboxTorrent[] = [];
         const readyHashes = new Set<string>();
@@ -447,21 +428,18 @@ export class TorboxService {
             if (isLibraryReady(torrent)) readyHashes.add(hash);
           }
         }
-        const previous = this.accountTorrents.get(token);
+        const previous = this.accountTorrents.last(token);
         const grew = !previous || [...readyHashes].some((hash) => !previous.readyHashes.has(hash));
         const snapshot: AccountSnapshot = {
           torrents,
           items,
-          expires: Date.now() + TorboxService.ACCOUNT_TORRENTS_TTL_MS,
           readyHashes,
           version: grew ? ++TorboxService.accountVersionSeq : previous.version
         };
         this.accountTorrents.set(token, snapshot);
         return snapshot;
       })
-      .finally(() => this.accountTorrentsInFlight.delete(token));
-    this.accountTorrentsInFlight.set(token, pending);
-    return pending;
+    );
   }
 
   async processWebDlToDirectUrl(url: string, context?: StreamContext): Promise<TorboxDirectResult> {
@@ -506,7 +484,8 @@ export class TorboxService {
       if (retry2) return retry2;
 
       return this.placeholderResult();
-    } catch {
+    } catch (error) {
+      console.warn(`[TorBox] WebDL falhou; devolvendo o vídeo de espera: ${error instanceof Error ? error.message : String(error)}`);
       return this.placeholderResult();
     }
   }
@@ -518,8 +497,9 @@ export class TorboxService {
       if (typeof link === 'string' && link.startsWith('http')) {
         return link;
       }
-    } catch {
-      // ignore
+    } catch (error) {
+      // Enquanto o arquivo não fica pronto o pedido de link falha; quem chama tenta de novo
+      console.debug(`[TorBox] pedido de link falhou: ${error instanceof Error ? error.message : String(error)}`);
     }
     return undefined;
   }
@@ -554,11 +534,7 @@ export class TorboxService {
   }
 
   private placeholderResult(): TorboxDirectResult {
-    const config = ConfigService.loadConfig();
-    const waitUrl = config.waitVideoUrl;
-    if (!waitUrl) {
-      throw new Error('TORBOX_WAIT_VIDEO_URL is required for TorBox placeholder');
-    }
+    const waitUrl = ConfigService.loadConfig().waitVideoUrl;
     console.debug('[TorBox] returning wait video', waitUrl);
     return { url: waitUrl, ready: false };
   }

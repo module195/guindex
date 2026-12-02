@@ -22,7 +22,7 @@ Addon Stremio em TypeScript (ESM, Fastify 5, Node ≥ 20.18) para conteúdo bras
 - Fluxo de um `/stream`: `routes.ts` → `stream-controller.ts` → `SourceService.fetchStreamsFromAllSources` (roda todos os `SOURCES` em paralelo: torrent-indexer e addons Stremio de `stremio-addon-provider.ts`) → checagem de cache no debrid → `stream-service.ts` monta a resposta.
 - `src/services/torrent-parser.ts`: regex de releases BR (temporada, episódio, áudio, qualidade).
 - `src/services/stream-service.ts`: monta o stream do Stremio (`behaviorHints`, `infoHash`, `fileIdx`, `bingeGroup`, `filename`).
-- Debrid: `torbox-client.ts`/`torbox-service.ts`, `realdebrid-service.ts`, `debrid-prefetch.ts`.
+- Debrid: `debrid.ts` (`DebridBackend`: cache, disponibilidade em memória, bloqueio e play, igual para os dois; é por onde o controller, o `/resolve` e o prefetch falam com o debrid), `torbox-client.ts`/`torbox-service.ts`, `realdebrid-service.ts`, `debrid-prefetch.ts`.
 
 ## Contrato com o torrent-indexer
 

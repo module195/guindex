@@ -27,3 +27,23 @@ export function btihToHex(value: string | undefined): string | undefined {
 export function magnetHexHash(magnet: string | undefined): string | undefined {
   return btihToHex(magnet?.match(/xt=urn:btih:([^&]+)/i)?.[1]);
 }
+
+/** btih em hex quando reconhecível; outro valor volta cru, em minúsculas. */
+export function normalizeBtih(value: string | undefined): string | undefined {
+  const raw = value?.trim();
+  if (!raw) return undefined;
+  return btihToHex(raw) ?? raw.toLowerCase();
+}
+
+/** btih do magnet, normalizado como em normalizeBtih. */
+export function magnetInfoHash(magnet: string | undefined): string | undefined {
+  return normalizeBtih(magnet?.match(/xt=urn:btih:([^&]+)/i)?.[1]);
+}
+
+/** Info hash do stream: o campo infoHash ou o btih do magnet (em magnet ou url). */
+export function streamInfoHash(stream: { infoHash?: string; magnet?: string; url?: string }): string | undefined {
+  const magnet = [stream.magnet, stream.url].find(
+    (value): value is string => typeof value === 'string' && /^magnet:/i.test(value)
+  );
+  return normalizeBtih(stream.infoHash) ?? magnetInfoHash(magnet);
+}

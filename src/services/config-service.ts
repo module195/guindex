@@ -4,11 +4,11 @@
  */
 
 import type { AppConfig } from '../models/config-model.js';
+import { parsePositiveInt } from '../utils/env.js';
 
 export class ConfigService {
   static loadConfig(): AppConfig {
     const port = Number(process.env.PORT || 7000);
-    const logLevel = (process.env.LOG_LEVEL as AppConfig['logLevel']) || 'info';
 
     // BASE_URL > VERCEL_PROJECT_PRODUCTION_URL > VERCEL_URL > RENDER_EXTERNAL_URL > localhost
     const envBaseUrl =
@@ -22,14 +22,10 @@ export class ConfigService {
       ConfigService.normalizeBaseUrl(process.env.TORBOX_WAIT_VIDEO_URL) ||
       `${normalizedBaseUrl}/placeholder/downloading.mp4`;
 
-    const torboxStreamLimit =
-      Number(process.env.TORBOX_STREAM_LIMIT) && Number(process.env.TORBOX_STREAM_LIMIT) > 0
-        ? Number(process.env.TORBOX_STREAM_LIMIT)
-        : 15;
+    const torboxStreamLimit = parsePositiveInt(process.env.TORBOX_STREAM_LIMIT, 15);
 
     const config: AppConfig = {
       port,
-      logLevel,
       baseUrl: normalizedBaseUrl,
       baseUrlIsFallback: !envBaseUrl,
       waitVideoUrl,

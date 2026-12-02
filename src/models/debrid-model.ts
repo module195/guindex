@@ -4,7 +4,25 @@
 
 export type DebridProvider = 'realdebrid' | 'torbox';
 
-export interface DebridSelection {
-  provider: DebridProvider;
-  token: string;
+/** Provedor usado quando o pedido não diz qual é. */
+export const DEFAULT_DEBRID_PROVIDER: DebridProvider = 'realdebrid';
+
+/** Link de play: `ready` false é o vídeo de espera (o debrid ainda está baixando). */
+export interface DirectLink {
+  url: string;
+  ready: boolean;
+}
+
+/**
+ * O debrid recusou o arquivo (denúncia, infringing_file): outro play não vai
+ * funcionar. `userMessage` é o texto para o usuário.
+ */
+export class DebridBlockedError extends Error {
+  constructor(
+    message: string,
+    readonly userMessage: string
+  ) {
+    super(message);
+    this.name = 'DebridBlockedError';
+  }
 }

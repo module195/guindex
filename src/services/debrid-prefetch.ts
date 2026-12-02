@@ -7,20 +7,8 @@
 
 import type { SourceStream } from '../models/source-model.js';
 import type { SourceFetchOptions } from './base-source-provider.js';
-import { RealDebridService } from './realdebrid-service.js';
-import { TorboxService } from './torbox-service.js';
-
-/** Info hash (minúsculo) do stream: o campo infoHash ou o btih do magnet. */
-export function streamInfoHash(stream: SourceStream): string | undefined {
-  if (typeof stream.infoHash === 'string' && stream.infoHash.trim()) {
-    return stream.infoHash.trim().toLowerCase();
-  }
-  const magnet = [stream.magnet, stream.url].find(
-    (value): value is string => typeof value === 'string' && value.toLowerCase().startsWith('magnet:')
-  );
-  const hash = magnet?.match(/xt=urn:btih:([^&]+)/i)?.[1]?.trim();
-  return hash ? hash.toLowerCase() : undefined;
-}
+import { debridBackend, tokenFor } from './debrid.js';
+import { streamInfoHash } from '../utils/btih.js';
 
 /** Começa a checagem de cache no debrid desses streams, sem esperar por ela. */
 export function prefetchDebridAvailability(streams: SourceStream[], options?: SourceFetchOptions): void {
@@ -30,9 +18,13 @@ export function prefetchDebridAvailability(streams: SourceStream[], options?: So
     if (hash) hashes.add(hash);
   }
   if (hashes.size === 0) return;
-  if (options?.debridProvider === 'torbox' && options.torboxToken) {
-    void TorboxService.checkCachedInfoHashes([...hashes], options.torboxToken).catch(() => undefined);
-  } else if (options?.debridProvider === 'realdebrid' && options.realdebridToken) {
-    void RealDebridService.checkCachedInfoHashes([...hashes], options.realdebridToken).catch(() => undefined);
-  }
+  const provider = options?.debridProvider;
+  if (!provider) return;
+  const token = tokenFor(provider, options);
+  if (!token) return;
+  void debridBackend(provider)
+    .checkCached([...hashes], token)
+    .catch((error: unknown) => {
+      console.warn(`[${provider}] prefetch da checagem de cache falhou: ${error instanceof Error ? error.message : String(error)}`);
+    });
 }
