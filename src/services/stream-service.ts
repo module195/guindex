@@ -153,7 +153,6 @@ export class StreamService {
 
     const langFlags = StreamService.buildLanguageTag(normalizedLanguages);
     const flagString = langFlags ? ` ${langFlags}` : '';
-    const baseName = sourceStream.name || `[GuIndex] ${displayTitle}`;
     const providerName = 'GuIndex';
     // Sem token a URL é o magnet (P2P): o rótulo [RD]/[TB] faria o parser do AIOStreams
     // tratar o stream como debrid.

@@ -473,12 +473,12 @@ test('label e site do /sources?v=2 vencem as tabelas fixas', () => {
   const previous = TorrentIndexerProvider.indexerCatalogCache;
   TorrentIndexerProvider.indexerCatalogCache = {
     ts: Date.now(),
-    indexers: [{ name: 'bludv_ru', label: 'BluDV Oficial', site: 'https://bludv-v9.example/', healthy: true }],
+    indexers: [{ name: 'bludv_ru', label: 'BluDV Oficial', site: 'https://espelho-novo.example/', healthy: true }],
   };
   try {
     assert.equal(mapTorrent({ ...tropaDeElite, indexer: 'bludv_ru' }).indexerLabel, 'BluDV Oficial');
     // sem indexer no resultado: o domínio do details aponta o indexer pelo site do catálogo
-    const byDomain = mapTorrent({ ...tropaDeElite, indexer: undefined, details: 'https://bludv-v12.example/x' });
+    const byDomain = mapTorrent({ ...tropaDeElite, indexer: undefined, details: 'https://espelho-novo.example/x' });
     assert.equal(byDomain.indexer, 'bludv_ru');
     assert.equal(byDomain.indexerLabel, 'BluDV Oficial');
   } finally {

@@ -12,8 +12,8 @@ import {
   stripAudioSuffix,
 } from './audio-language.js';
 import { episodesInName } from '../utils/episode-chain.js';
-import { VIDEO_EXTENSIONS } from './file-selection.js';
-import { magnetInfoHash, streamInfoHash } from '../utils/btih.js';
+import { RELEASE_FILE_EXTENSION } from './file-selection.js';
+import { magnetInfoHash, normalizeBtih } from '../utils/btih.js';
 import type {
   ParsedIdInfo,
   CinemetaMeta,
@@ -83,10 +83,9 @@ export class TorrentParser {
   getDedupeKey(stream: SourceStream): string | undefined {
     let base: string | undefined;
     if (stream.infoHash) {
-      base = stream.infoHash.toLowerCase();
+      base = normalizeBtih(stream.infoHash);
     } else if (stream.magnet) {
-      const infoHash = this.extractInfoHash(stream.magnet);
-      base = infoHash ? infoHash.toLowerCase() : stream.magnet;
+      base = magnetInfoHash(stream.magnet) ?? stream.magnet;
     }
     if (!base) return undefined;
     return stream.fileIdx !== undefined && stream.fileIdx >= 0
@@ -97,24 +96,16 @@ export class TorrentParser {
   getTorrentDedupKey(torrent: TorrentLike): string | undefined {
     const infoHash = this.toString(torrent.info_hash ?? torrent.infoHash ?? torrent.hash);
     if (infoHash) {
-      return infoHash.toLowerCase();
+      return normalizeBtih(infoHash);
     }
 
     const magnet = this.toString(torrent.magnet_link ?? torrent.magnet);
     if (magnet) {
-      const hash = this.extractInfoHash(magnet);
-      if (hash) {
-        return hash.toLowerCase();
-      }
-      return magnet;
+      return magnetInfoHash(magnet) ?? magnet;
     }
 
     const title = this.toString(torrent.title ?? torrent.original_title ?? torrent.details);
     return title ? title.toLowerCase() : undefined;
-  }
-
-  getStreamInfoHash(stream: SourceStream): string | undefined {
-    return streamInfoHash(stream);
   }
 
 
@@ -1416,7 +1407,7 @@ export class TorrentParser {
     //   📁 The Walking Dead 3ª Temporada (2012)
     //   📄 2 - Sick.mp4
     const folderName = this.cleanIndexerTitle(rawTorrentTitle)
-      .replace(VIDEO_EXTENSIONS, '')
+      .replace(RELEASE_FILE_EXTENSION, '')
       .replace(/[<>:"|?*]/g, '') // remove invalid path chars
       .trim();
 
@@ -1849,10 +1840,6 @@ export class TorrentParser {
     return undefined;
   }
 
-  extractInfoHash(magnet: string): string | undefined {
-    return magnetInfoHash(magnet);
-  }
-
   /**
    * Clean dirty titles from Brazilian indexer sites.
    * Removes site slug prefixes, double dots, duplicate extensions, etc.
@@ -1885,7 +1872,7 @@ export class TorrentParser {
     cleaned = cleaned.replace(/\.(MKV|MP4|AVI|M4V|TS)\.\1\./gi, '.$1.');
 
     // Remove trailing file extension for display
-    cleaned = cleaned.replace(VIDEO_EXTENSIONS, '');
+    cleaned = cleaned.replace(RELEASE_FILE_EXTENSION, '');
 
     // Remove orphaned parenthetical language tags from the indexer
     cleaned = cleaned.replace(/\s*\((brazilian|eng|portuguese|portugues|english|spanish|espanhol|dublado|legendado|nacional)(?:\s*,\s*(brazilian|eng|portuguese|portugues|english|spanish|espanhol|dublado|legendado|nacional))*\)\s*$/i, '');

@@ -131,7 +131,6 @@ export class ConfigController {
     isConfigured: boolean = false,
     requestBaseUrl?: string
   ): string {
-    const buttonText = isConfigured ? 'Salvar' : 'Instalar Addon';
     const provider = config?.debridProvider ?? 'torbox';
     // Sem BASE_URL no env, o padrão é localhost, que o navegador do usuário não
     // alcança: vale a origem pública do pedido.

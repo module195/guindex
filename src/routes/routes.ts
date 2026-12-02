@@ -213,7 +213,8 @@ export function setupRoutes() {
       const result = await streamController.handleStreamRequest({ type, id, extra });
       reply.header('cache-control', StreamController.cacheControlFor(result, { type, id })).send(result);
     } catch (error) {
-      console.error(`[GuIndex] ❌ Erro no endpoint de stream (${req.url.split('?')[0]}): ${error instanceof Error ? error.message : 'Unknown error'}`);
+      // o caminho pode trazer o token do debrid ou a chave do addon: loga só o pedido
+      console.error(`[GuIndex] ❌ Erro no endpoint de stream (${type}/${id}): ${error instanceof Error ? error.message : 'Unknown error'}`);
       reply.send({ streams: [] });
     }
   };
@@ -292,7 +293,9 @@ export function setupRoutes() {
       const backend = debridBackend(debridProvider);
       const webDlUrl = backend.playsHttpLinks && linkType === 'webdl' ? originalUrl : undefined;
       if (!webDlUrl && !magnet) {
-        reply.status(400).send({ error: 'Magnet link is required for this provider' });
+        reply.status(400).send({
+          error: linkType === 'webdl' ? 'URL is required for TorBox WebDL' : 'Magnet link is required'
+        });
         return;
       }
 
@@ -388,22 +391,18 @@ export function setupRoutes() {
           return;
         }
 
-        if (linkType === 'webdl') {
-          if (!originalUrl) {
-            reply.status(400).send({ error: 'URL is required for TorBox WebDL' });
-            return;
-          }
-          await handleResolveRequest(reply, token, undefined, originalUrl, provider, linkType, ctx, userIp, requestBaseUrl);
-          console.info(`[GuIndex] 🔗 Resolve (${provider}/${linkType}) finalizado em ${Date.now() - started}ms`);
-          return;
-        }
-
-        if (!magnet) {
-          reply.status(400).send({ error: 'Magnet link is required' });
-          return;
-        }
-
-        await handleResolveRequest(reply, token, magnet, undefined, provider, linkType, ctx, userIp, requestBaseUrl);
+        const isWebDl = linkType === 'webdl';
+        await handleResolveRequest(
+          reply,
+          token,
+          isWebDl ? undefined : magnet,
+          isWebDl ? originalUrl : undefined,
+          provider,
+          linkType,
+          ctx,
+          userIp,
+          requestBaseUrl
+        );
         console.info(`[GuIndex] 🔗 Resolve (${provider}/${linkType}) finalizado em ${Date.now() - started}ms`);
       }
     });

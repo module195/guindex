@@ -8,7 +8,7 @@
  * Elite" virava alemão, "Já Era" japonês, "Casamento Grego" grego.
  */
 
-import { VIDEO_EXTENSIONS } from './file-selection.js';
+import { RELEASE_FILE_EXTENSION } from './file-selection.js';
 
 function normalizeLanguageText(value: string): string {
   return value
@@ -283,7 +283,7 @@ export function appendFilenameTag(fileName: string, tag: string | undefined): st
   if (!tag) {
     return fileName;
   }
-  const extension = fileName.match(VIDEO_EXTENSIONS)?.[0] ?? '';
+  const extension = fileName.match(RELEASE_FILE_EXTENSION)?.[0] ?? '';
   const base = extension ? fileName.slice(0, -extension.length) : fileName;
   const separator = /\s/.test(base) ? ' ' : '.';
   const text = tag.split(' ').join(separator);

@@ -51,12 +51,12 @@ import {
   noteIncompleteSearch,
 } from './torrent-indexer-shared.js';
 import { BoundedMap } from '../utils/bounded-map.js';
+import { magnetInfoHash, normalizeBtih, streamInfoHash } from '../utils/btih.js';
 import { MIN_VIDEO_BYTES, selectBestFile } from './file-selection.js';
 import { TorboxService } from './torbox-service.js';
 import type { TorboxTorrent } from './torbox-client.js';
 import { LIBRARY_ENABLED, LIBRARY_INDEXER_LABEL, LIBRARY_WAIT_MS } from './torbox-library.js';
 
-const BACKGROUND_WARM_DELAY_MS = 2000;
 // Tetos dos caches em memória (antes cresciam sem limite durante a vida do processo)
 const CINEMETA_CACHE_MAX_ENTRIES = 2000;
 const SEARCH_CACHE_MAX_ENTRIES = 1000;
@@ -698,7 +698,7 @@ export class TorrentIndexerProvider extends BaseSourceProvider {
           `🕒 Multi chegou depois da resposta com ${fresh.length} streams novos${has4K ? ' (com 4K)' : ''}; ` +
             'o próximo pedido busca de novo',
         );
-        const hashes = fresh.map((stream) => this.parser.getStreamInfoHash(stream));
+        const hashes = fresh.map((stream) => streamInfoHash(stream));
         notifyLateResults(type, id, hashes.every(Boolean) ? (hashes as string[]) : undefined);
       })
       .catch((error: unknown) => {
@@ -2035,10 +2035,10 @@ export class TorrentIndexerProvider extends BaseSourceProvider {
     (torrent as Record<string, unknown>).info_hash ||
     (torrent as Record<string, unknown>).hash ||
     (torrent as Record<string, unknown>).btih ||
-    this.parser.extractInfoHash(magnet);
+    magnetInfoHash(magnet);
 
   if (typeof infoHash === 'string' && infoHash) {
-    stream.infoHash = infoHash.trim().toLowerCase();
+    stream.infoHash = normalizeBtih(infoHash);
   }
 
   const trackers = (torrent as Record<string, unknown>).trackers;

@@ -7,7 +7,6 @@ services:
       - .env
     environment:
       - PORT=7000
-      - LOG_LEVEL=info
       # Self-host tuning (opcional):
       # - TORRENT_INDEXER_ENABLE_FALLBACK=true
       # - TORRENT_INDEXER_SEARCH_CACHE_TTL_MS=120000

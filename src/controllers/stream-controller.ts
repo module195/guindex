@@ -643,9 +643,6 @@ export class StreamController {
     return response;
   }
 
-  /**
-   * Processes a link (magnet or WebDL URL) through the selected debrid provider when user actually plays the stream.
-   */
   /** Link pronto do resolve, por provedor|token|item|contexto|IP */
   private static playbackLinks = new BoundedMap<string, { url: string; expires: number }>(PLAYBACK_LINK_CACHE_MAX);
   /** Resolve em andamento: pedido igual espera o mesmo, sem criar o torrent duas vezes */
@@ -670,6 +667,7 @@ export class StreamController {
     StreamController.playbackLinks.set(key, { url, expires: now + PLAYBACK_LINK_TTL_MS });
   }
 
+  /** Resolve o link (magnet ou WebDL) no debrid escolhido quando o usuário aperta play. */
   async processLinkForPlayback(params: {
     magnet?: string;
     url?: string;
