@@ -47,3 +47,37 @@ test('episódio duplo S04E01E02 extrai temporada e episódio', () => {
   assert.equal(parser.isRelevantTorrent(t, episode(['The Boys'], 4, 1)), true);
   assert.equal(parser.isRelevantTorrent(t, episode(['The Boys'], 3, 1)), false);
 });
+
+// Stick S02E05 no bludv: o post publica o magnet com "&dnStick.S02E05..." (sem
+// "="), o torrent-indexer perde o nome e o título vira o do post, "2ª Temporada".
+// Sem olhar o dn, o torrent passava como pack da temporada e tocava o E05 no E06.
+const stickE05 = {
+  title: '[UNSAFE] Stick 2ª Temporada Torrent (2026) Dual Áudio 5.1 WEB-DL 1080p (brazilian, eng)',
+  original_title: 'Stick 2ª Temporada Torrent (2026) Dual Áudio 5.1 WEB-DL 1080p (brazilian, eng)',
+  imdb: 'https://www.imdb.com/title/tt31710249/',
+  magnet_link:
+    'magnet:?xt=urn:btih:00313d8a73fa29ad6898b0e0d3ae6bd8a8f4f7f6&dnStick.S02E05.1080p.DUAL.5.1+%5D&tr=udp://tracker.opentrackr.org:1337/announce',
+};
+const stick = (ep) => ({ parsed: { imdbId: 'tt31710249', season: 2, episode: ep }, type: 'series', targetTitles: ['Stick'] });
+
+test('pack de temporada pelo título, mas o dn diz o episódio: só vale nele (Stick S02E05)', () => {
+  assert.equal(parser.isRelevantTorrent(stickE05, stick(6)), false);
+  assert.equal(parser.isRelevantTorrent(stickE05, stick(5)), true);
+});
+
+test('dn sem "=" é lido; o primeiro dn do link vale', () => {
+  assert.equal(parser.extractMagnetDisplayName(stickE05.magnet_link), 'Stick.S02E05.1080p.DUAL.5.1 ]');
+  assert.equal(
+    parser.extractMagnetDisplayName('magnet:?xt=urn:btih:abc&dnShow.S01E05&tr=x&dn=SITE.COM-.EPISODIO-05'),
+    'Show.S01E05',
+  );
+  assert.equal(parser.extractMagnetDisplayName('magnet:?xt=urn:btih:abc&dn=Show.S01E02+1080p'), 'Show.S01E02 1080p');
+  assert.equal(parser.extractMagnetDisplayName('magnet:?xt=urn:btih:abc&tr=x'), undefined);
+});
+
+test('pack de temporada de verdade continua valendo para qualquer episódio', () => {
+  const pack = { ...stickE05, magnet_link: 'magnet:?xt=urn:btih:abc&dn=Stick.S02.1080p.WEB-DL' };
+  assert.equal(parser.isRelevantTorrent(pack, stick(6)), true);
+  const noDn = { ...stickE05, magnet_link: 'magnet:?xt=urn:btih:abc' };
+  assert.equal(parser.isRelevantTorrent(noDn, stick(6)), true);
+});

@@ -701,6 +701,11 @@ export class TorrentParser {
         if (torrentEpisode !== undefined && torrentEpisode !== parsed.episode) {
           return false;
         }
+        // Título de pack de temporada ("Stick 2ª Temporada"), mas o dn do magnet
+        // diz o episódio: o torrent é só aquele episódio, não a temporada.
+        if (torrentEpisode === undefined && !this.magnetCoversEpisode(torrent, parsed.season, parsed.episode)) {
+          return false;
+        }
         const episodeList = this.extractEpisodeList(torrent);
         if (episodeList && episodeList.length > 0 && !episodeList.includes(parsed.episode)) {
           return false;
@@ -1353,16 +1358,39 @@ export class TorrentParser {
     return rest.slice(start).trim() || undefined;
   }
 
+  /** Falso só quando o dn do magnet cita episódios da temporada e nenhum é o pedido. */
+  private magnetCoversEpisode(torrent: TorrentLike, season: number, episode: number): boolean {
+    const record = torrent as Record<string, unknown>;
+    const magnet = this.toString(record.magnet_link) || this.toString(record.magnet);
+    const dn = magnet ? this.extractMagnetDisplayName(magnet) : undefined;
+    if (!dn) return true;
+    const dnSeason = this.extractSeasonFromTorrent({ title: dn });
+    if (dnSeason !== undefined && dnSeason !== season) return true;
+    const episodes = episodesInName(dn);
+    return episodes.size === 0 || episodes.has(episode);
+  }
+
+  /**
+   * O dn do magnet. Aceita o dn sem "=" que alguns posts publicam
+   * ("&dnStick.S02E05.1080p..."): vale o primeiro dn do link, bem formado ou não.
+   */
   extractMagnetDisplayName(magnet: string): string | undefined {
-    const query = magnet.split('?')[1];
+    const query = magnet.split('?').slice(1).join('?');
     if (!query) {
       return undefined;
     }
-    try {
-      return capText(new URLSearchParams(query).get('dn') ?? '').trim() || undefined;
-    } catch {
-      return undefined;
+    for (const part of query.split('&')) {
+      if (!/^dn/i.test(part)) continue;
+      const raw = part[2] === '=' ? part.slice(3) : part.includes('=') ? '' : part.slice(2);
+      if (!raw) continue;
+      try {
+        const value = capText(decodeURIComponent(raw.replace(/\+/g, ' '))).trim();
+        if (value) return value;
+      } catch {
+        continue;
+      }
     }
+    return undefined;
   }
 
   /** Data de publicação em ISO 8601; ignora datas zero do Go (0001-01-01) e valores inválidos. */
