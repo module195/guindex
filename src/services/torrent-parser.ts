@@ -623,12 +623,24 @@ export class TorrentParser {
         }
 
         const normalizedTorrentTitles = torrentTitles.map((title) => this.normalizeForComparison(title));
+        // Título de uma palavra só ("Dark", "Lost") vale como palavra inteira:
+        // por substring, "Dark" casava com "Darkland" e "Darkness Falls", e esse
+        // lixo sem IMDb enchia a resposta e impedia a Fase 3 de achar a temporada.
+        const singleWordTargets = new Set(
+          targetTitles
+            .map((title) => this.normalizeWords(title))
+            .filter((title) => title.length >= 3 && !title.includes(' ') && /[a-z]/.test(title)),
+        );
+        const torrentWordSets = torrentTitles.map((title) => new Set(this.normalizeWords(title).split(' ')));
 
         const matchesTitle =
-          normalizedTorrentTitles.some((torrentTitle) =>
-            effectiveTargets.some((targetTitle) =>
-              torrentTitle.includes(targetTitle) || targetTitle.includes(torrentTitle),
-            ),
+          normalizedTorrentTitles.some((torrentTitle, i) =>
+            effectiveTargets.some((targetTitle) => {
+              if (singleWordTargets.has(targetTitle)) {
+                return torrentWordSets[i]?.has(targetTitle) === true;
+              }
+              return torrentTitle.includes(targetTitle) || targetTitle.includes(torrentTitle);
+            }),
           ) ||
           torrentTitles.some((title) => {
             const firstWord = this.normalizeWords(title).split(' ')[0] ?? '';

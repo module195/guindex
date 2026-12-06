@@ -35,6 +35,17 @@ test('título curto casa como palavra inteira no começo (Up)', () => {
   assert.equal(parser.isRelevantTorrent({ title: 'Superman 2009 1080p' }, movie(['Up'], 2009)), false);
 });
 
+test('título de uma palavra casa só como palavra inteira (Dark)', () => {
+  // Sem IMDb, "Dark" casava por substring com "Darkland" e "Darkness Falls"
+  assert.equal(parser.isRelevantTorrent({ title: 'Darkland: O Retorno (2023) Torrent Dual Áudio' }, episode(['Dark'], 3, 1)), false);
+  assert.equal(parser.isRelevantTorrent({ title: 'Anderson.Falls.2020.1080p.WEBRip.Dublado.mkv', original_title: 'Darkness Falls' }, episode(['Dark'], 3, 1)), false);
+  assert.equal(parser.isRelevantTorrent({ title: 'Dark S03 WEB-DL 1080p DUAL' }, episode(['Dark'], 3, 1)), true);
+  assert.equal(parser.isRelevantTorrent({ title: 'DARK 3ª Temporada (2020) Dublado WEB-DL 720p' }, episode(['Dark'], 3, 1)), true);
+  assert.equal(parser.isRelevantTorrent({ title: 'Dark.S03E01.1080p.WEB' }, episode(['Dark'], 3, 1)), true);
+  // Título de várias palavras segue por substring compacta (Spider-Man = Spiderman)
+  assert.equal(parser.isRelevantTorrent({ title: 'Spiderman 2002 1080p' }, movie(['Spider-Man'], 2002)), true);
+});
+
 test('"Parte Dois" casa com "Parte 2"', () => {
   assert.equal(parser.isRelevantTorrent({ title: 'Duna Parte 2 2024 1080p' }, movie(['Duna: Parte Dois'], 2024)), true);
   assert.equal(parser.isRelevantTorrent({ title: 'Dune Part Two 2024 1080p' }, movie(['Dune: Part 2'], 2024)), true);
