@@ -1,5 +1,5 @@
-# Mantém atualizados os SHAs das Actions e o digest da imagem base, que estão
-# fixados (ci.yml, Dockerfile).
+# Mantém atualizados os SHAs das Actions, o digest da imagem base (ci.yml,
+# Dockerfile) e os pacotes npm.
 version: 2
 updates:
   - package-ecosystem: github-actions
@@ -14,4 +14,16 @@ updates:
     # imagem para o 25, que não é LTS). Patches e digests continuam automáticos.
     ignore:
       - dependency-name: node
+        update-types: ["version-update:semver-major"]
+  # Um PR por semana com minor e patch do npm; versão maior vem em PR próprio.
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      npm-minor-patch:
+        update-types: ["minor", "patch"]
+    # O @types/node acompanha o Node mínimo do package.json (20), não o último.
+    ignore:
+      - dependency-name: "@types/node"
         update-types: ["version-update:semver-major"]
