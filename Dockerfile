@@ -1,7 +1,7 @@
 # Multi-stage build for production
 # Imagem fixada por digest (o Dependabot atualiza): uma tag pode ser
 # republicada com outro conteúdo.
-FROM node:24-alpine@sha256:116b800c3754b440ee0aa3ed2f20f5bf3d99a554bfd9adeea09ea8017f6e85f5 AS builder
+FROM node:24-alpine@sha256:deb5d6677935319519001805859a80efb24b45a7e9e291f574809f3b938eba6f AS builder
 
 WORKDIR /app
 
@@ -13,7 +13,7 @@ RUN mkdir -p public
 RUN npm run build
 
 # ── Production ─────────────────────────────────────────────
-FROM node:24-alpine@sha256:116b800c3754b440ee0aa3ed2f20f5bf3d99a554bfd9adeea09ea8017f6e85f5 AS production
+FROM node:24-alpine@sha256:deb5d6677935319519001805859a80efb24b45a7e9e291f574809f3b938eba6f AS production
 
 # Com NODE_ENV=production o servidor exige BASE_URL (ver src/server.ts)
 ENV NODE_ENV=production
