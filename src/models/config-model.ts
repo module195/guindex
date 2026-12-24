@@ -6,7 +6,8 @@ export interface AppConfig {
   port: number;
   baseUrl: string; // Base URL for the addon (e.g., https://your-domain.com)
   baseUrlIsFallback?: boolean; // true when no env var set it and baseUrl is the localhost default
-  waitVideoUrl: string; // Fallback MP4 when TorBox does not return a waiting/direct link
+  waitVideoUrl: string; // Vídeo de espera enquanto o torrent não está pronto no debrid
+  torboxWaitVideoUrl: string; // O mesmo, só para o TorBox (TORBOX_WAIT_VIDEO_URL)
   torboxStreamLimit: number; // Max TorBox streams to return
 }
 

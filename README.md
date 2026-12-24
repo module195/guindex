@@ -430,7 +430,8 @@ npm start
 
 | Variavel | Padrao | Descricao |
 |----------|--------|-----------|
-| `TORBOX_WAIT_VIDEO_URL` | — | Video de espera enquanto TorBox processa |
+| `WAIT_VIDEO_URL` | `BASE_URL/placeholder/downloading.mp4` | Video de espera enquanto o debrid processa o torrent |
+| `TORBOX_WAIT_VIDEO_URL` | `WAIT_VIDEO_URL` | O mesmo, so para o TorBox |
 | `TORBOX_STREAM_LIMIT` | `15` | Limite de streams TorBox (o melhor de cada qualidade sempre entra) |
 | `TORBOX_CHECKCACHED_TIMEOUT_MS` | `15000` | Timeout da consulta de cache no TorBox. O `/stream` espera por ela so ate o fim do orcamento; o resto roda em segundo plano e enche o cache de disponibilidade. Consulta sem resposta em 3 s abre outra ao lado, so com os hashes ainda sem resposta, e vale a primeira resposta, para todos que esperam por ela |
 | `GUINDEX_TORBOX_LIBRARY` | `true` | Itens da conta TorBox casados com o titulo entram no `/stream` (biblioteca) |

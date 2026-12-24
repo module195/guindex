@@ -457,8 +457,7 @@ export class RealDebridService {
   }
 
   private placeholderUrl(): string {
-    const config = ConfigService.loadConfig();
-    return `${config.baseUrl}/placeholder/downloading.mp4`;
+    return ConfigService.loadConfig().waitVideoUrl;
   }
 
   // ── File Selection Engine ───────────────────────────────────────────────
