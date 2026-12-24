@@ -154,6 +154,33 @@ test('Fase 2: com cache suficiente, multi lento não segura a resposta', async (
   assert.ok(elapsed < 1700, `respondeu em ${elapsed}ms (janela de 1000ms, cache sem 4K)`);
 });
 
+test('Fase 2: cache de um site só já é suficiente e não espera o multi até o prazo', async (t) => {
+  const srv = await startServer({
+    '/sources': async () => [200, SOURCES_V2],
+    '/search': async (url) => [200, {
+      results: url.searchParams.get('q') === IMDB
+        ? [torrent(hash('a'), 'Matrix 1999 1080p', 'betor'), torrent(hash('b'), 'Matrix 1999 720p', 'betor')]
+        : [],
+    }],
+    '/indexers/multi': async () => {
+      await sleep(1600);
+      return [200, multiPayload([torrent(hash('c'), 'Matrix 1999 2160p', 'comando_torrents')])];
+    },
+  });
+  t.after(srv.close);
+  const late = new Promise((resolve) => {
+    const off = onLateResults((type, id) => { off?.(); resolve(`${type}:${id}`); });
+  });
+  const provider = new TorrentIndexerProvider('GuIndex', srv.base);
+
+  const startedAt = Date.now();
+  const streams = await provider.getStreams('movie', IMDB);
+  const elapsed = Date.now() - startedAt;
+  assert.equal(streams.length, 2);
+  assert.ok(elapsed < 1500, `respondeu em ${elapsed}ms: janela (1000), não o prazo (3000)`);
+  assert.equal(await late, `movie:${IMDB}`, 'o stream atrasado renova o cache para o pedido seguinte');
+});
+
 test('Fase 2: cache com 4K usa a janela curta', async (t) => {
   const srv = await startServer({
     '/sources': async () => [200, SOURCES_V2],

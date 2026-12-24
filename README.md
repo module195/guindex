@@ -58,7 +58,7 @@ Stremio/AIOStreams
        │
        ├──── Fase 2: /indexers/multi (scraping live, IMDb + titulo PT + original)
        │         │
-       │         ├── cache suficiente (≥2 resultados de ≥2 indexers)?
+       │         ├── cache suficiente (≥2 resultados, mesmo de 1 indexer)?
        │         │     SIM, com 4K → espera o multi so por TORRENT_INDEXER_MULTI_GRACE_MS
        │         │     SIM, sem 4K → espera ate TORRENT_INDEXER_MULTI_GRACE_NO_4K_MS (o dump
        │         │                   do betor traz muito 1080p; o 4K costuma vir do multi)
@@ -387,8 +387,8 @@ npm start
 
 | Variavel | Padrao | Descricao |
 |----------|--------|-----------|
-| `TORRENT_INDEXER_HYBRID_MIN_RESULTS` | `2` | Minimo de resultados do `/search` para pular a Fase 2 |
-| `TORRENT_INDEXER_HYBRID_MIN_INDEXERS` | `2` | Minimo de fontes distintas no `/search` para pular a Fase 2 |
+| `TORRENT_INDEXER_HYBRID_MIN_RESULTS` | `2` | Minimo de resultados do `/search` para o cache contar como suficiente (espera o multi so pela janela `MULTI_GRACE`) |
+| `TORRENT_INDEXER_HYBRID_MIN_INDEXERS` | `1` | Minimo de fontes distintas no `/search` para o cache contar como suficiente. Com `2`, titulo que so um site tem espera o multi ate o prazo: a primeira lista sai mais completa e mais lenta |
 
 #### Torrent Indexer — saude de fontes
 
@@ -467,7 +467,7 @@ TORRENT_INDEXER_FALLBACK_TIMEOUT_MS=12000
 
 # Busca hibrida (Meilisearch fast-path)
 TORRENT_INDEXER_HYBRID_MIN_RESULTS=2
-TORRENT_INDEXER_HYBRID_MIN_INDEXERS=2
+TORRENT_INDEXER_HYBRID_MIN_INDEXERS=1
 
 # Estabilidade e Resiliência
 TORRENT_INDEXER_DISABLED_INDEXERS=
