@@ -51,7 +51,7 @@ Diferente de outras solucoes que exigem Prowlarr, Jackett ou configuracoes compl
 Stremio/AIOStreams
        │
        ▼
-   GuIndex (Vercel/VPS)
+   GuIndex (Docker/VPS)
        │
        ├──── Fase 1: /search (Meilisearch cache) — uma chamada por query, em paralelo
        │         └── junto sai o ping no /indexers/multi (Fase 2)
@@ -332,7 +332,6 @@ npm start
 
 | Plataforma | Arquivo | Deploy |
 |-----------|---------|--------|
-| **Vercel** | `vercel.json` | Fork + import no Vercel |
 | **Render** | `render.yaml` | Fork + new Web Service |
 | **Docker** | `Dockerfile` | Qualquer host com Docker |
 
@@ -349,7 +348,7 @@ npm start
 | Variavel | Padrao | Descricao |
 |----------|--------|-----------|
 | `PORT` | `7000` | Porta do servidor |
-| `BASE_URL` | — | **(obrigatoria em prod)** URL publica da instancia. Com `NODE_ENV=production` (padrao da imagem Docker) o servidor nao sobe sem ela; na Vercel e no Render a URL da plataforma serve |
+| `BASE_URL` | — | **(obrigatoria em prod)** URL publica da instancia. Com `NODE_ENV=production` (padrao da imagem Docker) o servidor nao sobe sem ela; no Render a URL da plataforma serve |
 
 #### Torrent Indexer — conexao
 
@@ -532,7 +531,7 @@ Magnets de qualquer addon passam pelo seu debrid automaticamente.
 |-----------|-----|
 | **TypeScript** | Linguagem principal |
 | **Fastify** | Servidor HTTP |
-| **Node.js 20.18+ (22 recomendado)** | Runtime |
+| **Node.js 24+** | Runtime |
 | **Undici** | Cliente HTTP para APIs debrid |
 | **Pino** | Logger estruturado |
 | **Zod** | Validacao de schemas |

@@ -1,4 +1,4 @@
-import 'dotenv/config';
+import '../utils/load-env.js';
 import { redactSecrets } from '../utils/redact-secrets.js';
 
 const TMDB_API_KEY = process.env.TMDB_API_KEY;

@@ -10,11 +10,9 @@ export class ConfigService {
   static loadConfig(): AppConfig {
     const port = Number(process.env.PORT || 7000);
 
-    // BASE_URL > VERCEL_PROJECT_PRODUCTION_URL > VERCEL_URL > RENDER_EXTERNAL_URL > localhost
+    // BASE_URL > RENDER_EXTERNAL_URL > localhost
     const envBaseUrl =
       ConfigService.normalizeBaseUrl(process.env.BASE_URL) ||
-      ConfigService.normalizeBaseUrl(process.env.VERCEL_PROJECT_PRODUCTION_URL) ||
-      ConfigService.normalizeBaseUrl(process.env.VERCEL_URL) ||
       ConfigService.normalizeBaseUrl(process.env.RENDER_EXTERNAL_URL);
     const normalizedBaseUrl = envBaseUrl || ConfigService.normalizeBaseUrl(`http://localhost:${port}`)!;
 

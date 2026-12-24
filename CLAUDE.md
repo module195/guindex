@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 # guindex (fork module195)
 
-Addon Stremio em TypeScript (ESM, Fastify 5, Node ≥ 20.18) para conteúdo brasileiro. Busca torrents no **torrent-indexer** (repo `module195/torrent-indexer`, Go) e entrega streams diretos via **TorBox** ou **Real-Debrid**. Costuma ser usado dentro do **AIOStreams**.
+Addon Stremio em TypeScript (ESM, Fastify 5, Node ≥ 24) para conteúdo brasileiro. Busca torrents no **torrent-indexer** (repo `module195/torrent-indexer`, Go) e entrega streams diretos via **TorBox** ou **Real-Debrid**. Costuma ser usado dentro do **AIOStreams**.
 
 ## Comandos
 

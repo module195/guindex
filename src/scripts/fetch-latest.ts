@@ -1,4 +1,4 @@
-import 'dotenv/config';
+import '../utils/load-env.js';
 
 const INDEXER_URL = process.env.TORRENT_INDEXER_URL || 'http://127.0.0.1:8090';
 const PAGES_TO_FETCH = 5;

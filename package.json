@@ -4,7 +4,7 @@
   "description": "Addon Stremio para conteudo brasileiro - transforma resultados do torrent-indexer em streams diretos via Real-Debrid ou TorBox.",
   "main": "dist/server.js",
   "scripts": {
-    "dev": "nodemon --exec \"npx ts-node --project tsconfig.dev.json --esm src/server.ts\" --watch src --ext ts,js",
+    "dev": "tsx watch src/server.ts",
     "build": "tsc -p tsconfig.json",
     "start": "node dist/server.js",
     "typecheck": "tsc -p tsconfig.json --noEmit",
@@ -12,9 +12,9 @@
     "test": "npm run build && node --test tests/*.test.mjs",
     "test:aiostreams": "npm run build && node --test tests/aiostreams-metadata.test.mjs",
     "test:indexer": "npm run build && node --test tests/indexer-integration.test.mjs",
-    "populate:latest": "npx ts-node --esm src/scripts/fetch-latest.ts",
-    "populate:tmdb": "npx ts-node --esm src/scripts/populate-tmdb.ts",
-    "populate:tmdb:all": "npx ts-node --esm src/scripts/populate-tmdb.ts --all"
+    "populate:latest": "tsx src/scripts/fetch-latest.ts",
+    "populate:tmdb": "tsx src/scripts/populate-tmdb.ts",
+    "populate:tmdb:all": "tsx src/scripts/populate-tmdb.ts --all"
   },
   "keywords": [
     "stremio",
@@ -42,28 +42,20 @@
   },
   "type": "module",
   "engines": {
-    "node": ">=20.18.1"
+    "node": ">=24"
   },
   "dependencies": {
     "@fastify/cors": "^11.3.1",
-    "@fastify/static": "^10.1.8",
-    "dotenv": "^17.2.2",
+    "@fastify/static": "^11.0.0",
     "fastify": "^5.12.7",
-    "undici": "^7.30.1"
+    "undici": "^8.14.1"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
-    "@types/node": "^20.16.11",
+    "@types/node": "^24.19.5",
     "eslint": "^10.17.0",
-    "fast-check": "^4.7.0",
-    "nodemon": "^3.1.10",
-    "ts-node": "^10.9.2",
+    "tsx": "^4.23.16",
     "typescript": "^5.9.2",
-    "typescript-eslint": "^8.76.0"
-  },
-  "overrides": {
-    "nodemon": {
-      "minimatch": "^11.0.18"
-    }
+    "typescript-eslint": "^8.77.0"
   }
 }
