@@ -114,3 +114,25 @@ test('resolve webdl com magnet: o RD toca o magnet, o TorBox a URL', async () =>
     await app.close();
   }
 });
+
+test('vídeo de espera: WAIT_VIDEO_URL vale para os dois, TORBOX_WAIT_VIDEO_URL só para o TorBox', () => {
+  const saved = { a: process.env.WAIT_VIDEO_URL, b: process.env.TORBOX_WAIT_VIDEO_URL };
+  const urls = () => {
+    const { waitVideoUrl, torboxWaitVideoUrl } = ConfigService.loadConfig();
+    return [waitVideoUrl, torboxWaitVideoUrl];
+  };
+  try {
+    delete process.env.WAIT_VIDEO_URL;
+    delete process.env.TORBOX_WAIT_VIDEO_URL;
+    for (const url of urls()) assert.match(url, /\/placeholder\/downloading\.mp4$/);
+    process.env.WAIT_VIDEO_URL = 'https://wait.example/a.mp4';
+    assert.deepEqual(urls(), ['https://wait.example/a.mp4', 'https://wait.example/a.mp4']);
+    process.env.TORBOX_WAIT_VIDEO_URL = 'https://wait.example/tb.mp4';
+    assert.deepEqual(urls(), ['https://wait.example/a.mp4', 'https://wait.example/tb.mp4']);
+  } finally {
+    for (const [name, value] of [['WAIT_VIDEO_URL', saved.a], ['TORBOX_WAIT_VIDEO_URL', saved.b]]) {
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+    }
+  }
+});

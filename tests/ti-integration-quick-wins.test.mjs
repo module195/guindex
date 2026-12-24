@@ -145,5 +145,6 @@ test('IF-08: domínio do details reconhece os indexers ativos do torrent-indexer
   assert.equal(indexerOf('https://torrentdosfilmes-v2.xyz/filme'), 'torrent-dos-filmes');
   assert.equal(indexerOf('https://comando1.com/filme'), 'comando_torrents');
   assert.equal(indexerOf('https://www.torrentfilmehds.org/filme'), 'torrentfilmeshds');
+  assert.equal(indexerOf('https://www.torrentsfilmehds.org/filme'), 'torrentfilmeshds');
   assert.equal(indexerOf('https://baixarapido.com/filme'), 'baixarapido');
 });

@@ -17,8 +17,9 @@ export class ConfigService {
     const normalizedBaseUrl = envBaseUrl || ConfigService.normalizeBaseUrl(`http://localhost:${port}`)!;
 
     const waitVideoUrl =
-      ConfigService.normalizeBaseUrl(process.env.TORBOX_WAIT_VIDEO_URL) ||
+      ConfigService.normalizeBaseUrl(process.env.WAIT_VIDEO_URL) ||
       `${normalizedBaseUrl}/placeholder/downloading.mp4`;
+    const torboxWaitVideoUrl = ConfigService.normalizeBaseUrl(process.env.TORBOX_WAIT_VIDEO_URL) || waitVideoUrl;
 
     const torboxStreamLimit = parsePositiveInt(process.env.TORBOX_STREAM_LIMIT, 15);
 
@@ -27,6 +28,7 @@ export class ConfigService {
       baseUrl: normalizedBaseUrl,
       baseUrlIsFallback: !envBaseUrl,
       waitVideoUrl,
+      torboxWaitVideoUrl,
       torboxStreamLimit
     };
 

@@ -534,7 +534,7 @@ export class TorboxService {
   }
 
   private placeholderResult(): TorboxDirectResult {
-    const waitUrl = ConfigService.loadConfig().waitVideoUrl;
+    const waitUrl = ConfigService.loadConfig().torboxWaitVideoUrl;
     console.debug('[TorBox] returning wait video', waitUrl);
     return { url: waitUrl, ready: false };
   }

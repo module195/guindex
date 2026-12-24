@@ -1631,8 +1631,8 @@ export class TorrentIndexerProvider extends BaseSourceProvider {
   private getDomainToIndexerMap(): Record<string, string> {
     // Domínio (sem www, TLD, sufixo -vN, pontos e hífens) → indexer do
     // torrent-indexer. O `site` de cada indexer no /sources?v=2 manda; a lista
-    // fixa vale para um torrent-indexer anterior a 2026-12, sem `site`, e para
-    // domínios antigos (bludvfilmes1) que ainda aparecem no Meilisearch.
+    // fixa vale quando o /sources não respondeu e para domínios antigos
+    // (bludvfilmes1, torrentsfilmehds) que ainda aparecem no Meilisearch.
     const map: Record<string, string> = {
       'bludv': 'bludv_ru',
       'bludvfilmes1': 'bludv_ru',
@@ -1642,6 +1642,7 @@ export class TorrentIndexerProvider extends BaseSourceProvider {
       'torrentdosfilmes': 'torrent-dos-filmes',
       'comando1': 'comando_torrents',
       'torrentfilmehds': 'torrentfilmeshds',
+      'torrentsfilmehds': 'torrentfilmeshds',
     };
 
     const cachedNames = TorrentIndexerProvider.indexerNamesCache?.names;
