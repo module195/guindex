@@ -651,7 +651,10 @@ export class TorrentParser {
           return false;
         }
       }
-    } else if (imdb.toLowerCase() !== parsed.imdbId.toLowerCase()) {
+    } else if (
+      imdb.toLowerCase() !== parsed.imdbId.toLowerCase() &&
+      !context.imdbAliases?.includes(imdb.toLowerCase())
+    ) {
       return false;
     }
 
@@ -1271,6 +1274,20 @@ export class TorrentParser {
     const bare = !hours && !minutes ? runtime.match(/^\s*(\d+)\s*$/) : null;
     const total = (hours ? Number(hours[1]) * 60 : 0) + (minutes ? Number(minutes[1]) : 0) + (bare ? Number(bare[1]) : 0);
     return total > 0 ? total * 60 : undefined;
+  }
+
+  /**
+   * Outros IMDb da mesma série, tirados do próprio Cinemeta. Uma série pode ter
+   * dois cadastros (The Chosen: tt9471404 e tt5622316), e o slug dos dois
+   * termina no número do principal, que é o que os sites publicam.
+   */
+  extractImdbAliases(type: string, requestedId: string | undefined, meta?: CinemetaMeta): string[] {
+    if (!requestedId || !meta || type.toLowerCase() !== 'series') return [];
+    const slugId = /-(\d{7,8})$/.exec(this.toString(meta.slug) ?? '')?.[1];
+    const candidates = [this.toString(meta.imdb_id), slugId ? `tt${slugId}` : undefined];
+    return [...new Set(candidates.map((value) => value?.trim().toLowerCase()))].filter(
+      (value): value is string => !!value && /^tt\d{7,8}$/.test(value) && value !== requestedId.toLowerCase(),
+    );
   }
 
   extractReleaseYear(meta?: CinemetaMeta): number | undefined {
