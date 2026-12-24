@@ -2,6 +2,7 @@
  * Torrent Indexer Source Provider
  */
 
+import { currentRequestId, newRequestId } from '../utils/request-trace.js';
 import { Agent, getGlobalDispatcher, request, type Dispatcher } from 'undici';
 import { BaseSourceProvider, type SourceFetchOptions } from './base-source-provider.js';
 import { prefetchDebridAvailability } from './debrid-prefetch.js';
@@ -290,7 +291,7 @@ export class TorrentIndexerProvider extends BaseSourceProvider {
     const forceFresh = options?.forceFresh === true;
     const parsed = this.parser.parseId(id);
     const metaLookupId = parsed.imdbId ?? parsed.query ?? (id || '').split(':')[0] ?? id;
-    const reqId = Math.random().toString(36).substring(2, 8).toUpperCase();
+    const reqId = currentRequestId() ?? newRequestId();
     // Preenchido depois do metadado; os logs do multi por IMDb já saem com o reqId
     const context: MatchContext = { parsed, type, targetTitles: [], reqId, logName: id };
     // Prazo da busca inteira, contado desde a chegada do pedido (Cinemeta/TMDB
@@ -506,7 +507,7 @@ export class TorrentIndexerProvider extends BaseSourceProvider {
     //   respondeu, tenta as queries de texto que ele não cobriu; se não
     //   respondeu, repete também as do mid-path.
     // ═══════════════════════════════════════════════════════
-    if (streams.length === 0 && remainingMs() < PHASE3_MIN_MS) noteIncompleteSearch();
+    if (streams.length === 0 && remainingMs() < PHASE3_MIN_MS) noteIncompleteSearch('deadline');
     if (streams.length === 0 && remainingMs() >= PHASE3_MIN_MS) {
       const extraQueries = textQueries.filter((q) => q && !midPathQueries.includes(q));
       const phase3Queries = (multiResults === undefined
@@ -626,7 +627,7 @@ export class TorrentIndexerProvider extends BaseSourceProvider {
             `+${fromText} streams${textSearchDone ? '' : ' (incompleta: sem tempo ou sem resposta)'}`,
         );
       }
-      if (!textSearchDone) noteIncompleteSearch();
+      if (!textSearchDone) noteIncompleteSearch('deadline');
     }
 
     // Aquecimento opcional de queries extras em background
@@ -647,7 +648,7 @@ export class TorrentIndexerProvider extends BaseSourceProvider {
       const libraryItems = libraryReady ?? (await this.awaitWithin(libraryPromise, libraryWaitMs, undefined));
       if (libraryItems === undefined) {
         logReq(context, `🗃️ Biblioteca TorBox sem resposta no prazo; fica para o próximo pedido`);
-        noteIncompleteSearch();
+        noteIncompleteSearch('library');
       } else {
         streams.push(...this.mergeAccountLibrary(libraryItems, streams, fallbackTitle, context, seen, sourceCounts));
       }
@@ -753,7 +754,7 @@ export class TorrentIndexerProvider extends BaseSourceProvider {
           .filter((c) => c.healthy && accepts(c.name) && !this.isDisabledIndexer(c.name))
           .map((c) => c.name)
           .sort((a, b) => this.compareIndexerPriority(a, b));
-        noteIncompleteSearch();
+        noteIncompleteSearch('sources');
         if (indexers.length === 0) {
           logReq(context, `⏭️ Multi não enviado: todos os indexers que aceitam a query estão healthy:false no /sources`);
           return undefined;
@@ -764,7 +765,7 @@ export class TorrentIndexerProvider extends BaseSourceProvider {
     const remaining = budgetMs - (Date.now() - startedAt);
     if (remaining <= 0) {
       logReq(context, `⏭️ Multi não enviado: o prazo acabou antes (catálogo lento)`);
-      noteIncompleteSearch();
+      noteIncompleteSearch('deadline');
       return undefined;
     }
     return this.fetchMultiIndexerSearch(topQueries, indexers, remaining, context, options.reservePhase3 ?? true);
@@ -791,7 +792,7 @@ export class TorrentIndexerProvider extends BaseSourceProvider {
     const partial: TorrentLike[] = [];
     const search = this.fetchSearchResultsFromCandidates(queries, candidates, context, partial);
     const results = await this.awaitWithin(search, budgetMs, undefined);
-    if (results === undefined) noteIncompleteSearch();
+    if (results === undefined) noteIncompleteSearch('indexer');
     return results ?? this.parser.rankTorrentsByQuery([...partial], queries[0] ?? '');
   }
 
@@ -934,7 +935,7 @@ export class TorrentIndexerProvider extends BaseSourceProvider {
       console.warn(
         `[TorrentIndexer] 🗃️ Falha ao listar a biblioteca TorBox: ${error instanceof Error ? error.message : String(error)}`,
       );
-      noteIncompleteSearch();
+      noteIncompleteSearch('library');
       return [];
     });
   }
@@ -1134,8 +1135,41 @@ export class TorrentIndexerProvider extends BaseSourceProvider {
     const catalog = await this.refreshIndexerCatalog();
     // A consulta pode ser de outro pedido (em voo, compartilhada): a falha
     // marca este também, já que o sinal de busca incompleta é por pedido.
-    if (!catalog) noteIncompleteSearch();
+    if (!catalog) noteIncompleteSearch('sources');
     return catalog;
+  }
+
+  /** Estado para o /health detalhado: saúde dos indexers e tamanho dos caches, sem títulos nem tokens. */
+  static diagnostics() {
+    const now = Date.now();
+    const catalog = TorrentIndexerProvider.indexerCatalogCache;
+    const failedAt = TorrentIndexerProvider.indexerCatalogFailedAt;
+    const parser = new TorrentParser();
+    return {
+      catalog: catalog
+        ? {
+            age_s: Math.round((now - catalog.ts) / 1000),
+            multi: catalog.multi,
+            indexers: catalog.indexers.map(({ name, healthy }) => {
+              const slug = parser.normalizeIndexerSlug(name);
+              const failure = TorrentIndexerProvider.indexerFailureState.get(slug);
+              const perf = TorrentIndexerProvider.indexerPerformance.get(slug);
+              return {
+                name,
+                healthy,
+                consecutive_failures: failure?.consecutiveFailures ?? 0,
+                cooldown_s: Math.max(0, Math.round(((failure?.cooldownUntil ?? 0) - now) / 1000)),
+                avg_ms: perf ? Math.round(perf.avgMs) : null,
+              };
+            }),
+          }
+        : null,
+      catalog_failed_s_ago: failedAt ? Math.round((now - failedAt) / 1000) : null,
+      caches: {
+        cinemeta: TorrentIndexerProvider.cinemetaCache.size,
+        localized_titles: TorrentIndexerProvider.localizedTitleCache.size,
+      },
+    };
   }
 
   /**
@@ -1187,7 +1221,7 @@ export class TorrentIndexerProvider extends BaseSourceProvider {
       if (response.statusCode >= 400) {
         await response.body.dump().catch(() => undefined);
         console.warn(`[GuIndex] ⚠️ /sources?v=2 respondeu HTTP ${response.statusCode}`);
-        noteIncompleteSearch();
+        noteIncompleteSearch('sources');
         return undefined;
       }
       const payload = (await readJsonCapped(response.body, TI_MAX_BODY_BYTES)) as Record<string, unknown>;
@@ -1195,7 +1229,7 @@ export class TorrentIndexerProvider extends BaseSourceProvider {
       return catalog && catalog.indexers.length > 0 ? catalog : undefined;
     } catch (error) {
       console.warn(`[GuIndex] ⚠️ /sources?v=2 falhou: ${error instanceof Error ? error.message : String(error)}`);
-      noteIncompleteSearch();
+      noteIncompleteSearch('sources');
       return undefined;
     }
   }
@@ -1260,13 +1294,13 @@ export class TorrentIndexerProvider extends BaseSourceProvider {
           });
           if (response.statusCode >= 400) {
             await response.body.dump().catch(() => undefined);
-            noteIncompleteSearch();
+            noteIncompleteSearch('search');
             failures.push(`HTTP ${response.statusCode}`);
             return [];
           }
           return this.parser.normalizeTorrentPayload(await readJsonCapped(response.body, TI_MAX_BODY_BYTES));
         } catch (error) {
-          noteIncompleteSearch();
+          noteIncompleteSearch('search');
           failures.push(error instanceof Error ? error.name === 'TimeoutError' ? `timeout de ${timeoutMs}ms` : error.message : String(error));
           return [];
         }
@@ -1285,7 +1319,7 @@ export class TorrentIndexerProvider extends BaseSourceProvider {
       await this.awaitWithin(Promise.all(extra), options.extraGraceMs ?? timeoutMs, undefined);
       const cut = done.filter((items) => items === undefined).length;
       if (cut > 0) {
-        noteIncompleteSearch();
+        noteIncompleteSearch('search');
         logReq(options.context, `⏱️ [Fase 1] ${cut} de ${extra.length} queries extras do Meilisearch ficaram de fora (janela de ${options.extraGraceMs}ms)`);
       }
       rest = done.filter((items): items is TorrentLike[] => items !== undefined);
@@ -1350,13 +1384,13 @@ export class TorrentIndexerProvider extends BaseSourceProvider {
       if (response.statusCode >= 400) {
         await response.body.dump().catch(() => undefined);
         logReq(context, `⚠️ Multi-Search falhou: HTTP ${response.statusCode}`);
-        noteIncompleteSearch();
+        noteIncompleteSearch('multi');
         return undefined;
       }
 
       const payload = (await readJsonCapped(response.body, TI_MAX_BODY_BYTES)) as Record<string, unknown>;
       if (!Array.isArray(payload?.results)) {
-        noteIncompleteSearch();
+        noteIncompleteSearch('multi');
         return undefined;
       }
       const calls = Array.isArray(payload.calls) ? (payload.calls as MultiCall[]) : [];
@@ -1373,7 +1407,7 @@ export class TorrentIndexerProvider extends BaseSourceProvider {
 
       const countState = (state: string) => calls.filter((c) => c.state === state).length;
       if (payload.partial === true || countState('error') + countState('timeout') + countState('skipped') > 0) {
-        noteIncompleteSearch();
+        noteIncompleteSearch('multi');
       }
       logReq(
         context,
@@ -1383,7 +1417,7 @@ export class TorrentIndexerProvider extends BaseSourceProvider {
       return this.parser.rankTorrentsByQuery(results, queries[0] ?? '');
     } catch (err) {
       logReq(context, `⚠️ Multi-Search falhou: ${err instanceof Error ? err.message : String(err)}`);
-      noteIncompleteSearch();
+      noteIncompleteSearch('multi');
       return undefined;
     }
   }
@@ -1678,7 +1712,7 @@ export class TorrentIndexerProvider extends BaseSourceProvider {
   private shouldSkipIndexer(indexerName: string, note = true): boolean {
     if (this.isDisabledIndexer(indexerName)) return true;
     if (!this.isInCooldown(indexerName)) return false;
-    if (note) noteIncompleteSearch();
+    if (note) noteIncompleteSearch('cooldown');
     return true;
   }
 
@@ -1697,11 +1731,11 @@ export class TorrentIndexerProvider extends BaseSourceProvider {
         this.isInCooldown(c.name) &&
         queries.some((q) => this.indexerSupportsQuery(c.name, q)),
     );
-    if (cooled) noteIncompleteSearch();
+    if (cooled) noteIncompleteSearch('cooldown');
   }
 
   private recordIndexerFailure(indexerSlug: string): void {
-    noteIncompleteSearch();
+    noteIncompleteSearch('indexer');
     const current = TorrentIndexerProvider.indexerFailureState.get(indexerSlug);
     const nextFailures = (current?.consecutiveFailures ?? 0) + 1;
     const shouldCooldown = nextFailures >= TorrentIndexerProvider.INDEXER_FAILURE_THRESHOLD;
@@ -1781,7 +1815,7 @@ export class TorrentIndexerProvider extends BaseSourceProvider {
       });
       if (response.statusCode >= 400) {
         await response.body.dump().catch(() => undefined);
-        noteIncompleteSearch();
+        noteIncompleteSearch('cinemeta');
         return undefined;
       }
 
@@ -1797,7 +1831,7 @@ export class TorrentIndexerProvider extends BaseSourceProvider {
     } catch (error) {
       // Erro do Cinemeta não derruba a busca, mas ela fica incompleta.
       console.warn(`[GuIndex] Cinemeta falhou (${cacheKey}): ${error instanceof Error ? error.message : String(error)}`);
-      noteIncompleteSearch();
+      noteIncompleteSearch('cinemeta');
     }
 
     return undefined;
@@ -1814,7 +1848,7 @@ export class TorrentIndexerProvider extends BaseSourceProvider {
       ? TorrentIndexerProvider.LOCALIZED_TITLE_FAILURE_TTL_MS
       : TorrentIndexerProvider.LOCALIZED_TITLE_CACHE_TTL_MS;
     if (cached && Date.now() - cached.ts < cachedTtl) {
-      if (cached.failed) noteIncompleteSearch();
+      if (cached.failed) noteIncompleteSearch('tmdb');
       return cached.titles;
     }
 
@@ -1890,7 +1924,7 @@ export class TorrentIndexerProvider extends BaseSourceProvider {
 
   /** Guarda a falha do TMDB e devolve os títulos de uma leitura anterior, se houver. */
   private cacheLocalizedTitleFailure(imdbId: string, forceFresh: boolean): string[] {
-    noteIncompleteSearch();
+    noteIncompleteSearch('tmdb');
     // Os títulos de uma leitura anterior (vencida) continuam valendo até o TMDB voltar
     const previous = TorrentIndexerProvider.localizedTitleCache.get(imdbId)?.titles ?? [];
     if (!forceFresh) {

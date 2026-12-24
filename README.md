@@ -112,6 +112,8 @@ Stremio/AIOStreams
 8. **Biblioteca TorBox** — Com token TorBox, a lista da conta (`/v1/api/torrents/mylist`, cache de 2 min por token) sai junto com a busca. Torrent ja baixado na conta que passa no mesmo filtro de relevancia vira stream ⚡ com a linha "🗃️ Ja esta na sua TorBox", mesmo que nenhum indexer o tenha achado; o que a busca ja trouxe e esta na conta ganha o selo sem gastar checkcached. O play reaproveita o torrent da conta (sem `createtorrent`). Depois da busca, a espera pela lista e de no maximo `GUINDEX_TORBOX_LIBRARY_WAIT_MS`; sem resposta, ela fica para o proximo pedido. A lista e lida com `bypass_cache=true` (sem a copia guardada do TorBox) e, quando ganha um torrent pronto, a resposta do `/stream` guardada para o mesmo token deixa de valer: o torrent novo aparece no pedido seguinte a releitura (feita em segundo plano, sem segurar a resposta do cache), sem esperar o `STREAM_CACHE_TTL_MS`. Torrent ainda baixando nao entra
 9. **Resposta** — Retorna `SourceStream[]` formatados com titulo, qualidade, idioma e badges
 
+Para depurar um pedido, o `/stream` devolve dois headers. `X-GuIndex-Request` traz o id que aparece como `[Req: ID]` em todas as linhas de log daquele pedido. `X-GuIndex-Search` diz de onde veio a resposta (`fresh`, `cache`, `stale` ou `negative`) e, depois de `;`, o que faltou: `degraded=` lista o que falhou ou ficou de fora na busca (`search` e o Meilisearch, `multi`, `cinemeta`, `tmdb`, `cooldown`, `deadline`...), `debrid=partial` e a checagem do debrid incompleta e `multi=pending` e o multi ainda rodando.
+
 No boot, o GuIndex avisa no log (`⚠️ Prazos:`) quando uma combinacao de prazos se anula: orcamento acima de 8500 ms (passa dos 9 s do AIOStreams no pior caso), `META_BUDGET`, `PHASE3_MIN` ou `MULTI_GRACE_NO_4K` cobrindo a janela da busca inteira, `MULTI_GRACE_MS` maior que `MULTI_GRACE_NO_4K_MS`, `DEBRID_MARGIN` abaixo de 300 ms, ou `SOURCE_TIMEOUT_MS`/`STREMIO_ADDON_TIMEOUT_MS` acima do orcamento. O comportamento nao muda.
 
 ### Mapa de indexers
@@ -447,6 +449,7 @@ Com `ADDON_ACCESS_KEY` definido, a instancia so atende pedidos que levam a chave
 - O token real fica so no env (`TORBOX_TOKEN` / `REALDEBRID_TOKEN`) e e trocado na hora de chamar a API do debrid. Os links de stream e `/resolve` levam a chave, nunca o token.
 - Sem a chave, tudo responde 404: `/`, `/configure`, `/manifest.json`, `/stream`, `/resolve` e qualquer token de outra pessoa. So `/health`, `/placeholder/downloading.mp4` e os arquivos da pagina ficam abertos.
 - Pagina de configuracao: `https://SEU-HOST/configure?key=<ADDON_ACCESS_KEY>`, ja com a chave no campo do token.
+- Diagnostico: `https://SEU-HOST/health?key=<ADDON_ACCESS_KEY>` mostra a saude e o cooldown de cada indexer, a idade do catalogo e o tamanho dos caches. Sem a chave, `/health` so responde `ok`.
 - Vazou um link? Troque `ADDON_ACCESS_KEY` e reinstale; o token do debrid continua secreto. `ALLOW_ENV_DEBRID_TOKEN` nao e necessario nesse modo.
 
 ### Perfil recomendado para VPS

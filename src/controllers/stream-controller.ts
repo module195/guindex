@@ -22,7 +22,8 @@ import {
   isLateResultsPending,
   noteIncompleteSearch,
   onLateResults,
-  runWithSearchHealth
+  runWithSearchHealth,
+  type SearchGap
 } from '../services/torrent-indexer-shared.js';
 
 // O orçamento do pedido (REQUEST_BUDGET_MS) é o mesmo da busca no torrent-indexer,
@@ -98,6 +99,9 @@ interface ResponseSources {
   settled?: Promise<unknown>;
 }
 
+/** Busca nova, cache válido, cache antigo (atualizando em segundo plano) ou vazio guardado. */
+export type SearchOrigin = 'fresh' | 'cache' | 'stale' | 'negative';
+
 export class StreamController {
   private static streamCache = new BoundedMap<string, StreamCacheEntry>(STREAM_CACHE_MAX_ENTRIES);
 
@@ -137,6 +141,8 @@ export class StreamController {
   private static streamOrigins = new WeakMap<StremioStream, { provider: DebridProvider; hash: string; context?: StreamContext }>();
   /** Respostas montadas sem a checagem de cache do debrid completa */
   private static partialResponses = new WeakSet<StreamResponse>();
+  /** O que falhou ou ficou de fora na busca de cada resposta */
+  private static searchGaps = new WeakMap<StreamResponse, SearchGap[]>();
   /** Vazias limpas, guardadas pelo cache negativo */
   private static negativeResponses = new WeakSet<StreamResponse>();
   /**
@@ -151,9 +157,36 @@ export class StreamController {
   private readonly resolveBaseUrl = this.config.baseUrl;
   private readonly torboxStreamLimit = this.config.torboxStreamLimit;
 
-  async handleStreamRequest(args: StreamRequest): Promise<StreamResponse> {
+  /** De onde saiu a resposta e o que faltou nela (header X-GuIndex-Search). */
+  static searchSummary(response: StreamResponse, origin: SearchOrigin, title: { type: string; id: string }): string {
+    const gaps = StreamController.searchGaps.get(response) ?? [];
+    return [
+      origin,
+      ...(gaps.length > 0 ? [`degraded=${gaps.join(',')}`] : []),
+      ...(StreamController.partialResponses.has(response) ? ['debrid=partial'] : []),
+      ...(isLateResultsPending(title.type, title.id) ? ['multi=pending'] : []),
+    ].join('; ');
+  }
+
+  /** Estado para o /health detalhado: só contagens, sem chaves (elas levam o token). */
+  static diagnostics() {
+    return {
+      stream_cache: StreamController.streamCache.size,
+      searches_in_flight: StreamController.streamRefreshInFlight.size,
+      resolves_in_flight: StreamController.playbackInFlight.size,
+    };
+  }
+
+  async handleStreamRequest(
+    args: StreamRequest,
+    onOrigin: (origin: SearchOrigin) => void = () => undefined
+  ): Promise<StreamResponse> {
+    onOrigin('fresh');
     if (STREAM_CACHE_TTL_MS === 0) {
-      return this.computeStreams(args);
+      const search = runWithSearchHealth(() => this.computeStreams(args));
+      const response = await search.done;
+      StreamController.searchGaps.set(response, search.gaps());
+      return response;
     }
 
     const key = this.streamCacheKey(args);
@@ -168,10 +201,12 @@ export class StreamController {
     if (cached && !args.extra?.forceFresh) {
       if (now < cached.freshUntil) {
         console.info(`[GuIndex] ♻️ Stream do cache: ${args.type}/${args.id}`);
+        onOrigin(StreamController.negativeResponses.has(cached.response) ? 'negative' : 'cache');
         return this.withoutBlocked(cached.response);
       }
       if (now < cached.staleUntil) {
         console.info(`[GuIndex] ♻️ Stream do cache (antigo, atualizando em segundo plano): ${args.type}/${args.id}`);
+        onOrigin('stale');
         void this.refreshStreams(key, args).catch((error: unknown) => {
           console.warn(`[GuIndex] atualização em segundo plano falhou (${args.type}/${args.id}): ${error instanceof Error ? error.message : String(error)}`);
         });
@@ -182,6 +217,7 @@ export class StreamController {
     const response = await this.refreshStreams(key, args);
     if (response.streams.length === 0 && cached && now < cached.staleUntil) {
       console.info(`[GuIndex] ♻️ Busca nova voltou vazia; mantendo a resposta anterior: ${args.type}/${args.id}`);
+      onOrigin('stale');
       return this.fromCache(key, cached);
     }
     return response;
@@ -309,6 +345,7 @@ export class StreamController {
     const search = runWithSearchHealth(() => this.computeStreams(args));
     const pending = search.done
       .then((response) => {
+        StreamController.searchGaps.set(response, search.gaps());
         const sourceHashes = StreamController.sourceHashes.get(response);
         const late = StreamController.outdatedRefreshes.get(key);
         if (late !== undefined && !hasAllHashes(sourceHashes, late)) {
@@ -517,7 +554,7 @@ export class StreamController {
       return response;
     } catch (error) {
       console.error(`Stream processing error: ${error instanceof Error ? error.message : 'Unknown error'}`);
-      noteIncompleteSearch();
+      noteIncompleteSearch('error');
       return { streams: [] };
     }
   }

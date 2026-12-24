@@ -68,7 +68,7 @@ test('vazio limpo expira no TTL negativo e a busca roda de novo', async () => {
 
 test('vazio depois de falha no caminho não fica guardado (no-store)', async () => {
   const src = countingSource(async () => {
-    noteIncompleteSearch();
+    noteIncompleteSearch('error');
     return [];
   });
   const controller = new StreamController();
@@ -79,7 +79,7 @@ test('vazio depois de falha no caminho não fica guardado (no-store)', async () 
 });
 
 test('falha anterior ao início da busca não impede o cache negativo', async () => {
-  noteIncompleteSearch();
+  noteIncompleteSearch('error');
   await sleep(5);
   const src = countingSource(async () => []);
   const controller = new StreamController();

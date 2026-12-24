@@ -4,6 +4,7 @@
 
 import './utils/load-env.js';
 import { setupRoutes } from './routes/routes.js';
+import { installRequestIdLogs } from './utils/request-trace.js';
 import { ConfigService } from './services/config-service.js';
 import { warnInvalidTimingConfig } from './services/timing-config.js';
 import { SOURCES } from './config/sources.js';
@@ -19,6 +20,7 @@ async function startServer() {
     process.exit(1);
   }
   warnInvalidTimingConfig();
+  installRequestIdLogs();
   const fastify = setupRoutes();
 
   try {
