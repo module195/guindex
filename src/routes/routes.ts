@@ -7,14 +7,16 @@ import Fastify from 'fastify';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import path from 'path';
 import { ConfigController } from '../controllers/config-controller.js';
-import { StreamController } from '../controllers/stream-controller.js';
+import { StreamController, type SearchOrigin } from '../controllers/stream-controller.js';
 import { ConfigService } from '../services/config-service.js';
 import { DebridBlockedError } from '../models/debrid-model.js';
 import { debridBackend } from '../services/debrid.js';
 import { StreamService } from '../services/stream-service.js';
 import { publicClientIp } from '../services/client-ip.js';
-import { addonAccessKey, isPrivateMode, requestCarriesAccessKey } from '../services/access-key.js';
+import { addonAccessKey, isAccessKey, isPrivateMode, requestCarriesAccessKey } from '../services/access-key.js';
 import { TorboxService } from '../services/torbox-service.js';
+import { TorrentIndexerProvider } from '../services/torrent-indexer-provider.js';
+import { currentRequestId, newRequestId, runWithRequestId } from '../utils/request-trace.js';
 import {
   LIBRARY_CATALOG_ENABLED,
   LIBRARY_CATALOG_ID,
@@ -63,6 +65,9 @@ export function setupRoutes() {
       return reply;
     });
   }
+
+  // Id do pedido para o log (utils/request-trace.ts)
+  fastify.addHook('onRequest', (_req, _reply, done) => runWithRequestId(newRequestId(), done));
 
   const configController = new ConfigController();
   const streamController = new StreamController();
@@ -210,8 +215,13 @@ export function setupRoutes() {
         requestBaseUrl: ConfigService.requestOrigin(req.headers, req.protocol),
         forceFresh: fresh === '1' || fresh === 'true' || fresh === true ? true : undefined
       };
-      const result = await streamController.handleStreamRequest({ type, id, extra });
-      reply.header('cache-control', StreamController.cacheControlFor(result, { type, id })).send(result);
+      let origin: SearchOrigin = 'fresh';
+      const result = await streamController.handleStreamRequest({ type, id, extra }, (value) => { origin = value; });
+      reply
+        .header('cache-control', StreamController.cacheControlFor(result, { type, id }))
+        .header('x-guindex-search', StreamController.searchSummary(result, origin, { type, id }))
+        .header('x-guindex-request', currentRequestId() ?? '')
+        .send(result);
     } catch (error) {
       // o caminho pode trazer o token do debrid ou a chave do addon: loga só o pedido
       console.error(`[GuIndex] ❌ Erro no endpoint de stream (${type}/${id}): ${error instanceof Error ? error.message : 'Unknown error'}`);
@@ -455,8 +465,21 @@ export function setupRoutes() {
   });
 
   // Health check para Docker/Render/Kubernetes
-  fastify.get('/health', async (_req, reply) => {
-    reply.send({ status: 'ok', timestamp: Date.now() });
+  fastify.get('/health', async (req, reply) => {
+    const base = { status: 'ok', timestamp: Date.now() };
+    // O estado interno só sai com a ADDON_ACCESS_KEY em ?key=; sem ela (ou sem
+    // modo privado), a resposta é a mesma de sempre.
+    if (!isAccessKey((req.query as { key?: unknown }).key)) {
+      reply.send(base);
+      return;
+    }
+    reply.header('cache-control', 'no-store').send({
+      ...base,
+      uptime_s: Math.round(process.uptime()),
+      rss_mb: Math.round(process.memoryUsage().rss / 1024 / 1024),
+      ...StreamController.diagnostics(),
+      torrent_indexer: TorrentIndexerProvider.diagnostics()
+    });
   });
 
   return fastify;

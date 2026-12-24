@@ -301,22 +301,33 @@ export function notifyLateResults(type: string, id: string, hashes?: string[]): 
 // um horário global, e um indexer no cooldown ou a falha de outro título
 // desligava o cache negativo de todos. Chamado fora de um pedido (aquecimento,
 // testes), cai no horário global.
+// O motivo vai no header X-GuIndex-Search do /stream.
+export type SearchGap =
+  | 'addon' | 'cinemeta' | 'cooldown' | 'deadline' | 'error' | 'indexer'
+  | 'library' | 'multi' | 'search' | 'sources' | 'tmdb';
 interface SearchHealth {
-  incomplete: boolean;
+  gaps: Set<SearchGap>;
 }
 const searchHealth = new AsyncLocalStorage<SearchHealth>();
 
-export function noteIncompleteSearch(): void {
-  const health = searchHealth.getStore();
-  if (health) health.incomplete = true;
+export function noteIncompleteSearch(gap: SearchGap): void {
+  searchHealth.getStore()?.gaps.add(gap);
 }
 
 /**
  * Roda `fn` com um sinal de busca incompleta próprio. Tudo o que `fn` dispara,
  * inclusive em segundo plano, marca esse sinal, e não o dos outros pedidos.
  */
-export function runWithSearchHealth<T>(fn: () => Promise<T>): { done: Promise<T>; incomplete: () => boolean } {
-  const health: SearchHealth = { incomplete: false };
-  return { done: searchHealth.run(health, fn), incomplete: () => health.incomplete };
+export function runWithSearchHealth<T>(fn: () => Promise<T>): {
+  done: Promise<T>;
+  incomplete: () => boolean;
+  gaps: () => SearchGap[];
+} {
+  const health: SearchHealth = { gaps: new Set() };
+  return {
+    done: searchHealth.run(health, fn),
+    incomplete: () => health.gaps.size > 0,
+    gaps: () => [...health.gaps].sort(),
+  };
 }
 

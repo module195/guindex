@@ -56,7 +56,7 @@ export class SourceService {
         result = { source: source.name, streams };
       } catch (error) {
         console.warn(`[GuIndex] ❌ Falha crítica no provedor ${source.name}:`, error);
-        noteIncompleteSearch();
+        noteIncompleteSearch('addon');
         result = { source: source.name, streams: [] };
       }
       results[index] = result;

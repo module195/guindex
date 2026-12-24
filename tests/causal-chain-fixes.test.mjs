@@ -196,7 +196,7 @@ test('sinal de busca incompleta é por pedido: a falha de um não desliga o cach
   RealDebridService.checkCachedInfoHashes = async () => new Set();
   SourceService.fetchStreamsFromAllSources = async (_type, id) => {
     if (id === 'tt9000010') {
-      noteIncompleteSearch();
+      noteIncompleteSearch('error');
       await sleep(50);
     }
     await sleep(20);
