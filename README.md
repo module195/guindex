@@ -555,7 +555,14 @@ src/
 ├── routes/
 │   └── routes.ts                   # Rotas HTTP
 └── services/
-    ├── torrent-indexer-provider.ts  # Provider principal (busca 2-fases, filtro, ranking)
+    ├── torrent-indexer-provider.ts # Provider principal: orquestra a busca em 3 fases
+    ├── torrent-indexer-catalog.ts  # Catalogo do /sources?v=2 (capacidades, nomes, dominios)
+    ├── torrent-indexer-health.ts   # Falhas, cooldown e prioridade dos indexers
+    ├── torrent-indexer-search.ts   # Chamadas /search, /indexers/multi e /indexers/<nome>
+    ├── torrent-indexer-metadata.ts # Titulos do Cinemeta e do TMDB
+    ├── torrent-indexer-streams.ts  # Torrent -> stream (filtro, dedup, biblioteca TorBox)
+    ├── torrent-indexer-http.ts     # Conexao keep-alive com o torrent-indexer
+    ├── torrent-indexer-shared.ts   # Tipos, constantes e env
     ├── realdebrid-service.ts       # Real-Debrid API + file selection
     ├── torbox-service.ts           # TorBox API + file selection
     ├── torbox-client.ts            # Cliente TorBox
