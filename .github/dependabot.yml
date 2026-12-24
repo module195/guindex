@@ -23,7 +23,10 @@ updates:
     groups:
       npm-minor-patch:
         update-types: ["minor", "patch"]
-    # O @types/node acompanha o Node mínimo do package.json (20), não o último.
+    # O @types/node acompanha o Node mínimo do package.json (24), não o último.
+    # O TypeScript 7 espera o typescript-eslint aceitar (hoje só até a 6.0).
     ignore:
       - dependency-name: "@types/node"
         update-types: ["version-update:semver-major"]
+      - dependency-name: typescript
+        versions: [">=6.1.0"]

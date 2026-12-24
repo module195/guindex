@@ -4,8 +4,6 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
 delete process.env.BASE_URL;
-delete process.env.VERCEL_PROJECT_PRODUCTION_URL;
-delete process.env.VERCEL_URL;
 delete process.env.RENDER_EXTERNAL_URL;
 
 const { ConfigService } = await import('../dist/services/config-service.js');
