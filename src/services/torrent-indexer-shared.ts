@@ -233,6 +233,8 @@ export interface MatchContext {
   parsed: ParsedIdInfo;
   type: string;
   targetTitles: string[];
+  /** Outros IMDb da mesma série no Cinemeta (cadastro duplicado); valem como o pedido */
+  imdbAliases?: string[];
   releaseYear?: number;
   episodeTitle?: string;
   /** Duração do título em segundos (runtime do Cinemeta); vai para behaviorHints.duration */

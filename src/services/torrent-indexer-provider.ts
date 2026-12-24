@@ -367,6 +367,7 @@ export class TorrentIndexerProvider extends BaseSourceProvider {
     const targetTitle = displayTitles[0];
     const releaseYear = this.parser.extractReleaseYear(meta);
     const runtimeSeconds = this.parser.extractRuntimeSeconds(meta);
+    const imdbAliases = this.parser.extractImdbAliases(type, parsed.imdbId, meta);
     const episodeTitle =
       parsed.season !== undefined && parsed.episode !== undefined
         ? this.parser.findEpisodeTitle(meta, parsed.season, parsed.episode)
@@ -383,6 +384,8 @@ export class TorrentIndexerProvider extends BaseSourceProvider {
     
     const ptTitle = (localizedTitles || []).find(t => t && t !== targetTitle);
     if (ptTitle) midPathQueries.push(ptTitle);
+    // Depois dos títulos: IMDb e título seguem como as queries principais da Fase 1
+    midPathQueries.push(...imdbAliases);
 
     // Construir queries completas para Meilisearch (Fase 1) e slow-path (Fase 3)
     const queries: string[] = [];
@@ -416,6 +419,7 @@ export class TorrentIndexerProvider extends BaseSourceProvider {
 
     Object.assign(context, {
       targetTitles: displayTitles,
+      imdbAliases,
       logName: targetTitle || queries[0] || id,
       releaseYear,
       episodeTitle,
@@ -571,6 +575,7 @@ export class TorrentIndexerProvider extends BaseSourceProvider {
       let textSearchDone = false;
       if (late && lateTitles.length > 0) {
         context.targetTitles = lateTitles;
+        context.imdbAliases = this.parser.extractImdbAliases(type, parsed.imdbId, late[0]);
         context.releaseYear = this.parser.extractReleaseYear(late[0]);
         const lateEpisodeTitle =
           parsed.season !== undefined && parsed.episode !== undefined
