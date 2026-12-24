@@ -215,6 +215,9 @@ export const MULTI_GRACE_MS = parseNonNegativeInt(process.env.TORRENT_INDEXER_MU
 export const MULTI_GRACE_NO_4K_MS = parseNonNegativeInt(process.env.TORRENT_INDEXER_MULTI_GRACE_NO_4K_MS, 1500);
 // Fase 3: tempo mínimo restante para valer a pena e máximo de queries.
 export const PHASE3_MIN_MS = parsePositiveInt(process.env.TORRENT_INDEXER_PHASE3_MIN_MS, 1500);
+// Folga além do PHASE3_MIN_MS ao cortar a espera do multi com o cache vazio,
+// para a Fase 3 não ficar de fora por poucos ms.
+export const PHASE3_RESERVE_SLACK_MS = 100;
 export const PHASE3_MAX_QUERIES = parsePositiveInt(process.env.TORRENT_INDEXER_PHASE3_MAX_QUERIES, 3);
 // Fase 2: folga para a resposta do multi voltar (rede + JSON) antes do corte
 // da espera com o cache vazio. O deadline_ms enviado é o orçamento menos
