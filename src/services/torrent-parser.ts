@@ -790,7 +790,7 @@ export class TorrentParser {
   }
 
   normalizeEpisodeMetadata(value: string): string | undefined {
-    let normalized = value;
+    let normalized: string;
     try {
       normalized = decodeURIComponent(value);
     } catch {
@@ -2090,7 +2090,7 @@ export class TorrentParser {
       return undefined;
     }
 
-    let decoded = raw;
+    let decoded: string;
     try {
       decoded = decodeURIComponent(raw);
     } catch {

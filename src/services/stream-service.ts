@@ -159,7 +159,7 @@ export class StreamService {
     const viaDebrid = options?.viaDebrid ?? !url.startsWith('magnet:');
     const labelPrefix = viaDebrid ? `[${readyLabel}]` : '';
     
-    let displayName = '';
+    let displayName: string;
     if (debridProvider === 'torbox') {
       displayName = `${labelPrefix}${flagString} ${StreamService.buildTorboxName(sourceStream, displayTitle)}`.trim();
     } else {
