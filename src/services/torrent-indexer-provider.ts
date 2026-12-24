@@ -253,9 +253,11 @@ export class TorrentIndexerProvider extends BaseSourceProvider {
     process.env.TORRENT_INDEXER_HYBRID_MIN_RESULTS,
     2,
   );
+  // Um site só já basta: esperar os outros até o prazo levava 4-5 s para, quase
+  // sempre, a mesma lista. O que chegar depois entra no pedido seguinte.
   private static readonly HYBRID_MIN_INDEXERS = parsePositiveInt(
     process.env.TORRENT_INDEXER_HYBRID_MIN_INDEXERS,
-    2,
+    1,
   );
   private static readonly DISABLED_INDEXERS = parseCsvSet(
     readEnv('TORRENT_INDEXER_DISABLED_INDEXERS'),
