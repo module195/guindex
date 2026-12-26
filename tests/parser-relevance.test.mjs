@@ -92,3 +92,33 @@ test('pack de temporada de verdade continua valendo para qualquer episódio', ()
   const noDn = { ...stickE05, magnet_link: 'magnet:?xt=urn:btih:abc' };
   assert.equal(parser.isRelevantTorrent(noDn, stick(6)), true);
 });
+
+// Série "Harry Potter" (2026): sem IMDb, os filmes de mesmo nome passavam pelo título.
+const harryPotter = (season, ep) => ({
+  parsed: { imdbId: 'tt13918446', season, episode: ep },
+  type: 'series',
+  targetTitles: ['Harry Potter'],
+  releaseYear: 2026,
+  imdbAliases: [],
+});
+
+test('filme de mesmo nome sem IMDb não entra na série (Harry Potter)', () => {
+  const ctx = harryPotter(1, 1);
+  assert.equal(parser.isRelevantTorrent({ title: 'Harry Potter e a Pedra Filosofal (2001) 1080p Dublado', year: '2001' }, ctx), false);
+  assert.equal(parser.isRelevantTorrent({ title: 'Harry.Potter.e.o.Prisioneiro.de.Azkaban.2004.BluRay.1080p' }, ctx), false);
+  assert.equal(parser.isRelevantTorrent({ title: 'Harry Potter toda sua jornada (dublado pt)', original_title: 'Harry Potter - Todos os Filmes', year: '2001' }, ctx), false);
+  // Item de "Listão de filmes": sem ano e sem nada de série
+  assert.equal(parser.isRelevantTorrent({ title: 'Harry Potter e a Camara Secreta(...', original_title: 'Listão De Filmes Dublado', year: '' }, ctx), false);
+  // IMDb de um filme continua descartado
+  assert.equal(parser.isRelevantTorrent({ title: 'Harry Potter e a Pedra Filosofal 4K', imdb: 'tt0241527' }, ctx), false);
+});
+
+test('release da série sem IMDb continua entrando (Harry Potter)', () => {
+  const ctx = harryPotter(1, 1);
+  assert.equal(parser.isRelevantTorrent({ title: 'Harry.Potter.e.a.Pedra.Filosofal.S01E01.1080p.WEB-DL.DUAL' }, ctx), true);
+  assert.equal(parser.isRelevantTorrent({ title: 'Harry Potter 1ª Temporada Completa (2026) WEB-DL', year: '2026' }, ctx), true);
+  assert.equal(parser.isRelevantTorrent({ title: 'Harry Potter (2026) WEB-DL', magnet_link: 'magnet:?xt=urn:btih:abc&dn=Harry.Potter.S01E01.1080p' }, ctx), true);
+  assert.equal(parser.isRelevantTorrent({ title: 'Harry Potter Série (2026) 1080p Dual' }, ctx), true);
+  // Com o IMDb da série, o nome não precisa ter marca de série
+  assert.equal(parser.isRelevantTorrent({ title: 'Harry Potter e a Pedra Filosofal 1080p', imdb: 'tt13918446' }, ctx), true);
+});

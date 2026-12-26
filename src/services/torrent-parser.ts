@@ -675,6 +675,14 @@ export class TorrentParser {
     if (normalizedType !== 'movie' && parsed.season !== undefined) {
       const texts = this.collectSearchableTexts(torrent);
 
+      // Sem IMDb, o título sozinho não separa a série dos filmes de mesmo nome
+      // (série "Harry Potter" de 2026 x "Harry Potter e a Pedra Filosofal (2001)").
+      // Fica de fora o que é anterior à estreia da série ou não mostra sinal
+      // nenhum de série (temporada, episódio, pack, "série" no nome).
+      if (!imdb && !this.looksLikeSeriesRelease(torrent, texts, releaseYear)) {
+        return false;
+      }
+
       if (this.isCompleteSeriesPack(texts)) {
         // falls through
       } else {
@@ -773,6 +781,47 @@ export class TorrentParser {
       if (value > 0) return new Set([value]);
     }
     return undefined;
+  }
+
+  /**
+   * Para séries, num torrent sem IMDb: o release pode ser da série? Não se o ano
+   * dele for anterior à estreia (com 1 de tolerância), nem se nada nele indicar
+   * série: temporada, episódio, faixa de temporadas, pack completo, arquivos ou
+   * dn do magnet com SxxEyy, ou a palavra série/temporada/episódio no nome.
+   */
+  looksLikeSeriesRelease(torrent: TorrentLike, texts: string[], seriesStartYear?: number): boolean {
+    if (seriesStartYear !== undefined) {
+      const years = this.extractYearCandidates(torrent);
+      if (years.length > 0 && years.every((year) => year < seriesStartYear - 1)) {
+        return false;
+      }
+    }
+
+    if (
+      this.extractSeasonFromTorrent(torrent) !== undefined ||
+      this.extractEpisodeFromTorrent(torrent) !== undefined ||
+      this.extractSeasonRangeFromTexts(texts) !== undefined ||
+      this.isCompleteSeriesPack(texts)
+    ) {
+      return true;
+    }
+
+    const record = torrent as Record<string, unknown>;
+    const magnet = this.toString(record.magnet_link) || this.toString(record.magnet);
+    const dn = magnet ? this.extractMagnetDisplayName(magnet) : undefined;
+    const names = [
+      ...this.extractFilesFromTorrent(torrent).map((file) => file.path),
+      ...(dn ? [dn] : []),
+    ];
+    if (names.some((name) => this.extractSeasonFromTorrent({ title: name }) !== undefined || episodesInName(name).size > 0)) {
+      return true;
+    }
+
+    const nameTexts = [record.title, record.original_title, record.name, record.release, record.details, record.slug, dn]
+      .filter((value): value is string => typeof value === 'string');
+    return nameTexts.some((value) =>
+      /(?:^|[^a-z])(?:s[eé]ries?|miniss[eé]ries?|temporadas?|seasons?|epis[oó]dios?|cap[ií]tulos?)(?:[^a-z]|$)/i.test(value),
+    );
   }
 
   /**
