@@ -9,9 +9,10 @@ import { buildResolveUrl } from '../utils/resolve-url.js';
 import { btihToHex, magnetInfoHash, normalizeBtih, streamInfoHash } from '../utils/btih.js';
 import type { SourceStream, StreamContext } from '../models/source-model.js';
 import { DEFAULT_DEBRID_PROVIDER, type DebridProvider } from '../models/debrid-model.js';
-import { debridBackend, tokensFor } from '../services/debrid.js';
+import { debridBackend, tokensFor, type DebridBackend } from '../services/debrid.js';
 import { SourceService } from '../services/source-service.js';
 import { StreamService } from '../services/stream-service.js';
+import { applyTorrentDetails, needsEpisodeSize } from '../services/torrent-indexer-streams.js';
 import { ConfigService } from '../services/config-service.js';
 import { TorboxService } from '../services/torbox-service.js';
 import { LIBRARY_ENABLED } from '../services/torbox-library.js';
@@ -561,25 +562,31 @@ export class StreamController {
 
   /**
    * Aplica, sem consultar nada, o que já se sabe: o cache de disponibilidade do
-   * TorBox ou a lista da conta do Real-Debrid já em memória.
+   * TorBox ou a lista da conta do Real-Debrid já em memória e, nos streams em
+   * cache, o tamanho e os arquivos que o debrid informou.
    */
   private applyKnownAvailability(sources: ResponseSources): void {
     if (!sources.token) return;
-    const known = debridBackend(sources.provider).knownAvailability(sources.token);
-    if (!known) return;
+    const backend = debridBackend(sources.provider);
+    const known = backend.knownAvailability(sources.token);
     for (const stream of sources.streams) {
-      if (stream.cached !== undefined) continue;
       const hash = streamInfoHash(stream);
       if (!hash) continue;
-      const isCached = known(hash);
-      if (isCached !== undefined) stream.cached = isCached;
+      if (stream.cached === undefined) {
+        const isCached = known?.(hash);
+        if (isCached !== undefined) stream.cached = isCached;
+      }
+      if (stream.cached !== true) continue;
+      const details = backend.knownDetails(hash, sources.token);
+      if (details) applyTorrentDetails(stream, details);
     }
   }
 
   /**
    * Monta a resposta com o status de cache que os streams têm agora. Hash ainda
-   * sem resposta do debrid deixa a resposta parcial, com os streams de origem
-   * guardados para remontá-la quando o debrid responder.
+   * sem resposta do debrid, ou pack em cache à espera da lista de arquivos, deixa
+   * a resposta parcial, com os streams de origem guardados para remontá-la quando
+   * o debrid responder.
    */
   private formatResponse(sources: ResponseSources): StreamResponse {
     const { streams: processableStreams, token: selectedToken, extra } = sources;
@@ -592,6 +599,11 @@ export class StreamController {
     ).length;
     if (selectedToken && unresolved > 0) {
       console.info(`[GuIndex] ⚠️ Debrid sem resposta para ${unresolved} streams; seguem como não cacheados`);
+    }
+
+    const awaitingFiles = selectedToken ? this.packsAwaitingFiles(processableStreams, backend, selectedToken).size : 0;
+    if (awaitingFiles > 0) {
+      console.info(`[GuIndex] ⚠️ Debrid ainda sem a lista de arquivos de ${awaitingFiles} packs; seguem com o tamanho total`);
     }
 
     if (!selectedToken) {
@@ -673,7 +685,7 @@ export class StreamController {
 
     console.info(`[GuIndex] 📤 Entrega final: ${streamMetadata.length} streams formatados enviados ao Stremio`);
     const response = { streams: streamMetadata };
-    if (selectedToken && unresolved > 0) {
+    if (selectedToken && (unresolved > 0 || awaitingFiles > 0)) {
       StreamController.partialResponses.add(response);
       StreamController.pendingSources.set(response, sources);
     }
@@ -804,7 +816,32 @@ export class StreamController {
     return undefined;
   }
 
+  /** Packs em cache sem o tamanho do episódio cuja lista de arquivos ainda não veio nem falhou. */
+  private packsAwaitingFiles(streams: SourceStream[], backend: DebridBackend, token: string): Set<string> {
+    const hashes = new Set<string>();
+    if (!backend.listsFiles) return hashes;
+    for (const stream of streams) {
+      if (stream.cached !== true || !needsEpisodeSize(stream)) continue;
+      const hash = streamInfoHash(stream);
+      if (hash && backend.knownDetails(hash, token)?.files === undefined) hashes.add(hash);
+    }
+    return hashes;
+  }
+
+  /** Consulta o cache do debrid e, depois, os arquivos dos packs em cache sem o tamanho do episódio. */
   private async ensureDebridAvailability(
+    streams: SourceStream[],
+    provider?: DebridProvider,
+    token?: string
+  ): Promise<void> {
+    await this.checkDebridCache(streams, provider, token);
+    if (!token) return;
+    const backend = debridBackend(provider);
+    const packs = this.packsAwaitingFiles(streams, backend, token);
+    if (packs.size > 0) await backend.fetchFileLists([...packs], token);
+  }
+
+  private async checkDebridCache(
     streams: SourceStream[],
     provider?: DebridProvider,
     token?: string

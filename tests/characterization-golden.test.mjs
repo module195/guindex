@@ -132,8 +132,13 @@ test('golden: resposta do /stream sem debrid', async () => {
 
 // 4) /stream com TorBox: selo de cache, prontos primeiro e o limite do TorBox.
 test('golden: resposta do /stream com TorBox (metade dos hashes em cache)', async (t) => {
-  const original = TorboxService.checkCachedInfoHashes;
-  t.after(() => { TorboxService.checkCachedInfoHashes = original; });
+  const original = { check: TorboxService.checkCachedInfoHashes, lists: TorboxService.fetchFileLists };
+  t.after(() => {
+    TorboxService.checkCachedInfoHashes = original.check;
+    TorboxService.fetchFileLists = original.lists;
+  });
+  // Sem a lista de arquivos do TorBox (e sem sair para a rede): packs com o tamanho total
+  TorboxService.fetchFileLists = async () => {};
   TorboxService.checkCachedInfoHashes = async (hashes) => {
     const list = [...hashes];
     return { cached: new Set(list.filter((h) => parseInt(h.slice(-1), 16) % 2 === 0)), unknown: new Set() };

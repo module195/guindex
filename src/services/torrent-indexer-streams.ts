@@ -1,9 +1,11 @@
+import type { DebridFile, DebridTorrentDetails } from '../models/debrid-model.js';
 import type { SourceStream, StreamContext } from '../models/source-model.js';
-import { magnetInfoHash, normalizeBtih } from '../utils/btih.js';
+import { magnetInfoHash, normalizeBtih, streamInfoHash } from '../utils/btih.js';
 import { filenameLanguageTag } from './audio-language.js';
-import { MIN_VIDEO_BYTES, selectBestFile } from './file-selection.js';
+import { MIN_VIDEO_BYTES, isVideoFile, selectBestFile } from './file-selection.js';
 import type { TorboxTorrent } from './torbox-client.js';
 import { LIBRARY_INDEXER_LABEL } from './torbox-library.js';
+import { torboxFileList } from './torbox-service.js';
 import type { IndexerCatalogClient } from './torrent-indexer-catalog.js';
 import {
   MAX_COLLECT_PER_SOURCE,
@@ -16,6 +18,79 @@ import { normalizeQuality, type TorrentParser } from './torrent-parser.js';
 
 /** Teto de streams novos vindos só da conta, por pedido */
 const MAX_LIBRARY_STREAMS = 20;
+
+/** Torrent de origem de um stream em que falta um tamanho que o debrid pode informar. */
+interface UnsizedTorrent {
+  builder: TorrentStreamBuilder;
+  torrent: TorrentLike;
+  fallbackTitle: string;
+  context: MatchContext;
+  /** Pack em que o arquivo do episódio não tem tamanho */
+  episodeFile: boolean;
+  /** Esse arquivo, quando o indexer mandou a lista sem tamanhos */
+  indexerFilePath?: string;
+}
+
+/** Fora do SourceStream porque é estado interno: o stream é serializado inteiro. */
+const unsizedStreams = new WeakMap<SourceStream, UnsizedTorrent>();
+
+/** Campos do stream que dependem do arquivo escolhido no torrent e do tamanho dele. */
+const FILE_FIELDS = [
+  'name', 'title', 'fileName', 'rawFileName', 'folderName', 'folderSize', 'filenameLanguageTag', 'size', 'quality', 'context',
+] as const satisfies ReadonlyArray<keyof SourceStream>;
+
+/** Pack cujo arquivo do episódio ainda está sem tamanho. */
+export function needsEpisodeSize(stream: SourceStream): boolean {
+  return unsizedStreams.get(stream)?.episodeFile === true;
+}
+
+/**
+ * Preenche o tamanho que falta no stream com o que o debrid informou do torrent. O
+ * stream é remontado por mapTorrentToStream, como se o indexer tivesse mandado o
+ * dado. O fileIdx fica como está: a ordem da lista do debrid não é garantida.
+ */
+export function applyTorrentDetails(stream: SourceStream, details: DebridTorrentDetails): void {
+  const unsized = unsizedStreams.get(stream);
+  if (!unsized) return;
+  const { builder, fallbackTitle, context } = unsized;
+  let { torrent, episodeFile } = unsized;
+
+  const file = episodeFile && details.files ? builder.findEpisodeFile(details.files, unsized) : undefined;
+  if (file) {
+    torrent = { ...torrent, files: [{ path: unsized.indexerFilePath ?? file.path, size: file.size }] };
+    episodeFile = false;
+  }
+  const totalMissing = !builder.hasTotalSize(torrent);
+  const fillsTotal = totalMissing && details.size !== undefined && details.size > 0;
+  if (fillsTotal) torrent = { ...torrent, size: details.size };
+  if (!file && !fillsTotal) return;
+
+  const filled = builder.mapTorrentToStream(torrent, fallbackTitle, context);
+  if (!filled) return;
+  if (file && !filled.folderName && details.name && details.name !== filled.rawFileName) filled.folderName = details.name;
+  Object.assign(stream, Object.fromEntries(FILE_FIELDS.map((field) => [field, filled[field]])));
+
+  if (episodeFile || (totalMissing && !fillsTotal)) unsizedStreams.set(stream, { ...unsized, torrent, episodeFile });
+  else unsizedStreams.delete(stream);
+}
+
+/**
+ * O arquivo da lista com o mesmo nome, sem a pasta e sem diferença de maiúsculas.
+ * Nome repetido em pastas diferentes ("S01/01.mkv", "S02/01.mkv") só vale com o
+ * caminho batendo também; sem isso, nenhum.
+ */
+function findFileByName(files: DebridFile[], path: string): DebridFile | undefined {
+  const normalize = (value: string) => value.replace(/\\/g, '/').replace(/^\/+/, '').toLowerCase();
+  const wanted = normalize(path);
+  const baseName = (value: string) => value.slice(value.lastIndexOf('/') + 1);
+  const named = files.filter((file) => baseName(normalize(file.path)) === baseName(wanted));
+  if (named.length <= 1) return named[0];
+  const samePath = named.filter((file) => {
+    const candidate = normalize(file.path);
+    return candidate === wanted || candidate.endsWith(`/${wanted}`) || wanted.endsWith(`/${candidate}`);
+  });
+  return samePath.length === 1 ? samePath[0] : undefined;
+}
 
 /** Torrent da conta TorBox no formato de resultado do torrent-indexer. */
 export function accountTorrentToTorrentLike(item: TorboxTorrent): TorrentLike {
@@ -34,6 +109,8 @@ export function accountTorrentToTorrentLike(item: TorboxTorrent): TorrentLike {
     indexerName: 'TorBox',
   };
 }
+
+const describeFile = (file: DebridFile) => ({ path: file.path, bytes: file.size ?? 0 });
 
 /** Monta os SourceStream a partir dos torrents: filtro, dedup, tetos e metadados. */
 export class TorrentStreamBuilder {
@@ -59,8 +136,12 @@ export class TorrentStreamBuilder {
       const stream = this.mapTorrentToStream(torrent, fallbackTitle, context);
       if (!stream) continue;
 
-      const dedupeKey = this.parser.getDedupeKey(stream);
-      if (dedupeKey && seen.has(dedupeKey)) continue;
+      // Um hash, um stream: a cópia do índice pode vir com files[] (e fileIdx) e a
+      // raspada ao vivo não, e a chave hash:fileIdx das duas é diferente.
+      const dedupeKeys = [this.parser.getDedupeKey(stream), streamInfoHash(stream)].filter(
+        (key): key is string => Boolean(key),
+      );
+      if (dedupeKeys.some((key) => seen.has(key))) continue;
 
       const sourceKey = (stream.source ?? 'unknown').toLowerCase();
       const sourceCount = sourceCounts.get(sourceKey) ?? 0;
@@ -73,7 +154,7 @@ export class TorrentStreamBuilder {
       streams.push(stream);
       sourceCounts.set(sourceKey, sourceCount + 1);
       sourceCounts.set(qualityKey, (sourceCounts.get(qualityKey) ?? 0) + 1);
-      if (dedupeKey) seen.add(dedupeKey);
+      for (const key of dedupeKeys) seen.add(key);
 
       if (streams.length >= maxStreams) break;
     }
@@ -85,7 +166,8 @@ export class TorrentStreamBuilder {
    * Junta a biblioteca TorBox aos streams da busca. Hash que a busca já trouxe
    * ganha o selo de cacheado e "na conta"; torrent da conta que casa com o título
    * e a busca não achou vira stream novo, pelo mesmo filtro e montagem dos
-   * resultados do indexer. O play reaproveita o torrent da conta (sem createtorrent).
+   * resultados do indexer. O tamanho que falta (do torrent ou do episódio) sai do
+   * item da conta, sem consulta nova. O play reaproveita o torrent da conta (sem createtorrent).
    */
   mergeAccountLibrary(
     items: TorboxTorrent[],
@@ -96,16 +178,19 @@ export class TorrentStreamBuilder {
     sourceCounts: Map<string, number>,
   ): SourceStream[] {
     if (items.length === 0) return [];
-    const libraryHashes = new Set(items.map((item) => item.hash.toLowerCase()));
+    const libraryItems = new Map(items.map((item) => [item.hash.toLowerCase(), item]));
     const foundHashes = new Set<string>();
     let marked = 0;
     for (const stream of streams) {
       const hash = stream.infoHash?.toLowerCase();
       if (!hash) continue;
       foundHashes.add(hash);
-      if (libraryHashes.has(hash)) {
+      const item = libraryItems.get(hash);
+      if (item) {
         stream.cached = true;
         stream.inLibrary = true;
+        applyTorrentDetails(stream, { size: item.size, name: item.name, files: torboxFileList(item.files) });
+        unsizedStreams.delete(stream);
         marked++;
       }
     }
@@ -124,6 +209,7 @@ export class TorrentStreamBuilder {
     for (const stream of added) {
       stream.cached = true;
       stream.inLibrary = true;
+      unsizedStreams.delete(stream);
       // Só veio da conta: no AIOStreams o indexer aparece como o Library dele
       stream.indexerLabel = LIBRARY_INDEXER_LABEL;
     }
@@ -166,6 +252,10 @@ export class TorrentStreamBuilder {
     const selectedFile = this.selectBestTorrentFile(torrent, context);
     const selectedFileName = selectedFile?.path;
     const fileIdx = selectedFile?.originalIndex;
+    const isSeries = context.type.toLowerCase() !== 'movie';
+    // files[] sem tamanhos (dump do betor): num pack, o total não é o tamanho do
+    // episódio. O stream sai como um pack sem lista: tamanho total e sem duração.
+    const unsizedEpisode = isSeries && selectedFile !== undefined && !selectedFile.size && this.isMultiVideo(torrent);
 
     let displayTitle: string;
     if (selectedFileName) {
@@ -251,7 +341,7 @@ export class TorrentStreamBuilder {
     if (releaseName && releaseName !== rawFileName) {
       stream.folderName = releaseName;
     }
-    if (typeof totalSize === 'number' && totalSize > 0) {
+    if (typeof totalSize === 'number' && totalSize > 0 && !unsizedEpisode) {
       stream.folderSize = totalSize;
     }
   }
@@ -320,7 +410,7 @@ export class TorrentStreamBuilder {
   // só, nunca para um pack inteiro (o bitrate sairia multiplicado pelos episódios).
   if (
     context.runtimeSeconds !== undefined &&
-    (context.type.toLowerCase() === 'movie' || Boolean(selectedFile))
+    (!isSeries || (Boolean(selectedFile) && !unsizedEpisode))
   ) {
     stream.durationSeconds = context.runtimeSeconds;
   }
@@ -409,8 +499,45 @@ export class TorrentStreamBuilder {
     stream.similarity = similarity;
   }
 
+  const episodeFile = unsizedEpisode || this.isPackWithoutFiles(torrent, context);
+  if (episodeFile || !this.hasTotalSize(torrent)) {
+    unsizedStreams.set(stream, {
+      builder: this,
+      torrent,
+      fallbackTitle,
+      context,
+      episodeFile,
+      indexerFilePath: unsizedEpisode ? selectedFileName : undefined,
+    });
+  }
+
   return stream;
 }
+
+  hasTotalSize(torrent: TorrentLike): boolean {
+    return (this.parser.extractSize(torrent) ?? 0) > 0;
+  }
+
+  private isMultiVideo(torrent: TorrentLike): boolean {
+    return this.parser.extractFilesFromTorrent(torrent).filter((file) => isVideoFile(file.path)).length > 1;
+  }
+
+  /** Pedido de episódio atendido por um torrent de vários episódios, sem files[] do indexer. */
+  private isPackWithoutFiles(torrent: TorrentLike, context: MatchContext): boolean {
+    const { season, episode } = context.parsed;
+    if (context.type.toLowerCase() === 'movie' || season === undefined || !episode) return false;
+    if (this.parser.extractFilesFromTorrent(torrent).length > 0) return false;
+    return this.parser.looksLikeSeasonPack(torrent, context) || (this.parser.extractEpisodeList(torrent)?.length ?? 0) > 1;
+  }
+
+  /** O arquivo do episódio na lista do debrid, se ela disser o tamanho dele. */
+  findEpisodeFile(files: DebridFile[], unsized: UnsizedTorrent): DebridFile | undefined {
+    const { torrent, context, indexerFilePath } = unsized;
+    const file = indexerFilePath
+      ? findFileByName(files, indexerFilePath)
+      : selectBestFile(files, describeFile, this.fileSelectionContext(torrent, context));
+    return file?.size !== undefined && file.size >= MIN_VIDEO_BYTES ? file : undefined;
+  }
 
   selectBestTorrentFile(torrent: TorrentLike, context: MatchContext): IndexedTorrentFile | undefined {
     const files = this.parser.extractFilesFromTorrent(torrent);
@@ -420,19 +547,7 @@ export class TorrentStreamBuilder {
 
     // Mesma regra e mesmo contexto que o TorBox e o RD usam no play (ver
     // file-selection.ts), para o fileIdx mostrado ser o arquivo que toca.
-    const episodeList = this.parser.extractEpisodeList(torrent);
-    const best = selectBestFile(
-      files,
-      (file) => ({ path: file.path, bytes: file.size ?? 0 }),
-      {
-        type: context.type,
-        season: context.parsed.season,
-        episode: context.parsed.episode,
-        episodeTitle: context.episodeTitle,
-        year: this.parser.extractYear(torrent) ?? context.releaseYear,
-        episodeList: episodeList && episodeList.length > 0 ? episodeList : undefined,
-      }
-    );
+    const best = selectBestFile(files, describeFile, this.fileSelectionContext(torrent, context));
 
     // Melhor arquivo pequeno demais: propaganda ou NFO, sem fileIdx
     if (best && best.size !== undefined && best.size < MIN_VIDEO_BYTES) {
@@ -440,5 +555,17 @@ export class TorrentStreamBuilder {
     }
 
     return best;
+  }
+
+  private fileSelectionContext(torrent: TorrentLike, context: MatchContext): StreamContext {
+    const episodeList = this.parser.extractEpisodeList(torrent);
+    return {
+      type: context.type,
+      season: context.parsed.season,
+      episode: context.parsed.episode,
+      episodeTitle: context.episodeTitle,
+      year: this.parser.extractYear(torrent) ?? context.releaseYear,
+      episodeList: episodeList && episodeList.length > 0 ? episodeList : undefined,
+    };
   }
 }

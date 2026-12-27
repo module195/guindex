@@ -58,7 +58,8 @@ export interface CheckCachedItem {
   name?: string;
   size?: number;
   hash?: string;
-  files?: Array<{ name: string; size: number }>;
+  /** Só com list_files=true */
+  files?: TorboxFile[];
 }
 
 interface ApiResponse<T> {

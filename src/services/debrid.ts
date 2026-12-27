@@ -5,7 +5,7 @@
  * em quem chama.
  */
 
-import type { DebridProvider, DirectLink } from '../models/debrid-model.js';
+import type { DebridProvider, DebridTorrentDetails, DirectLink } from '../models/debrid-model.js';
 import { DEFAULT_DEBRID_PROVIDER } from '../models/debrid-model.js';
 import type { StreamContext } from '../models/source-model.js';
 import { RealDebridService } from './realdebrid-service.js';
@@ -32,6 +32,8 @@ export interface DebridBackend {
   readonly playsHttpLinks: boolean;
   /** Corta a lista de streams em `limit` (TorBox, para a resposta não pesar). */
   readonly trimsResponse: boolean;
+  /** Informa tamanho e lista de arquivos dos torrents em cache (`knownDetails`, `fetchFileLists`). */
+  readonly listsFiles: boolean;
   /**
    * O que já se sabe da disponibilidade, sem consultar nada. undefined quando
    * não há nada em memória para esse token.
@@ -46,6 +48,13 @@ export interface DebridBackend {
     token?: string,
     onAnswer?: (hash: string, isCached: boolean) => void
   ): Promise<CacheCheck | undefined>;
+  /** Tamanho, nome e arquivos do torrent já em memória, sem consultar nada. */
+  knownDetails(hash: string, token: string): DebridTorrentDetails | undefined;
+  /**
+   * Pede a lista de arquivos desses torrents em cache e a deixa em `knownDetails`.
+   * A que falha fica marcada (`files: null`); a promise não rejeita.
+   */
+  fetchFileLists(hashes: string[], token: string): Promise<void>;
   /** O debrid já recusou esse arquivo. */
   isBlocked(hash: string, context?: StreamContext): boolean;
   resolvePlayback(request: PlaybackRequest): Promise<DirectLink>;
@@ -55,8 +64,11 @@ const torbox: DebridBackend = {
   provider: 'torbox',
   playsHttpLinks: true,
   trimsResponse: true,
+  listsFiles: true,
   knownAvailability: () => (hash) => TorboxService.knownAvailability(hash),
   checkCached: (hashes, token, onAnswer) => TorboxService.checkCachedInfoHashes(hashes, token, onAnswer),
+  knownDetails: (hash, token) => TorboxService.knownDetails(hash, token),
+  fetchFileLists: (hashes, token) => TorboxService.fetchFileLists(hashes, token),
   isBlocked: () => false,
   async resolvePlayback({ magnet, url, token, context, userIp }) {
     const service = new TorboxService(token, { userIp });
@@ -70,6 +82,7 @@ const realdebrid: DebridBackend = {
   provider: 'realdebrid',
   playsHttpLinks: false,
   trimsResponse: false,
+  listsFiles: false,
   knownAvailability(token) {
     const account = RealDebridService.knownAccountTorrents(token);
     return account ? (hash) => account.has(hash) : undefined;
@@ -78,6 +91,8 @@ const realdebrid: DebridBackend = {
     const cached = await RealDebridService.checkCachedInfoHashes(hashes, token);
     return cached ? { cached, unknown: new Set() } : undefined;
   },
+  knownDetails: () => undefined,
+  fetchFileLists: async () => undefined,
   isBlocked: (hash, context) => RealDebridService.isBlocked(hash, context),
   async resolvePlayback({ magnet, token, context }) {
     if (!magnet) throw new Error('Magnet is required for Real-Debrid playback');
