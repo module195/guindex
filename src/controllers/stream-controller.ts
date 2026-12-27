@@ -20,6 +20,7 @@ import { formatSteps, withPlaybackTiming } from '../services/playback-timing.js'
 import {
   DEBRID_MAX_WAIT_MS,
   REQUEST_BUDGET_MS,
+  TORBOX_FILE_LIST_MAX_WAIT_MS,
   isLateResultsPending,
   noteIncompleteSearch,
   onLateResults,
@@ -535,18 +536,26 @@ export class StreamController {
         requestStartedAt + REQUEST_BUDGET_MS - DEBRID_SAFETY_MS - Date.now()
       );
       const availabilityStart = Date.now();
-      sources.settled = this.ensureDebridAvailability(processableStreams, selectedProvider, selectedToken).catch(
+      const availability = this.ensureDebridAvailability(processableStreams, selectedProvider, selectedToken).catch(
         (error: unknown) => {
           console.warn(`[GuIndex] checagem de cache no ${selectedProvider} falhou: ${error instanceof Error ? error.message : String(error)}`);
         }
       );
-      const availabilityDone = await finishesWithin(sources.settled, debridWaitMs);
+      // Depois do selo, a lista de arquivos dos packs em cache
+      sources.settled = availability.then(() => this.fetchPackFiles(processableStreams, selectedProvider, selectedToken));
+      const availabilityDone = await finishesWithin(availability, debridWaitMs);
       if (availabilityDone) {
         console.info(`[GuIndex] ⏱️ Verificação de cache no Debrid levou ${Date.now() - availabilityStart}ms`);
       } else {
         console.info(
           `[GuIndex] ⏰ Verificação de cache no Debrid passou do prazo (${Math.max(0, debridWaitMs)}ms); os streams sem resposta seguem como não cacheados`
         );
+      }
+      // A lista tem espera própria e curta, dentro da mesma janela: com o selo já
+      // conhecido, ela só melhora o tamanho mostrado. Atrasada, a resposta sai parcial.
+      if (availabilityDone) {
+        const windowLeftMs = availabilityStart + debridWaitMs - Date.now();
+        await finishesWithin(sources.settled, Math.min(TORBOX_FILE_LIST_MAX_WAIT_MS, windowLeftMs));
       }
       this.applyKnownAvailability(sources);
       const response = this.formatResponse(sources);
@@ -828,20 +837,15 @@ export class StreamController {
     return hashes;
   }
 
-  /** Consulta o cache do debrid e, depois, os arquivos dos packs em cache sem o tamanho do episódio. */
-  private async ensureDebridAvailability(
-    streams: SourceStream[],
-    provider?: DebridProvider,
-    token?: string
-  ): Promise<void> {
-    await this.checkDebridCache(streams, provider, token);
+  /** Pede os arquivos dos packs em cache sem o tamanho do episódio. */
+  private async fetchPackFiles(streams: SourceStream[], provider?: DebridProvider, token?: string): Promise<void> {
     if (!token) return;
     const backend = debridBackend(provider);
     const packs = this.packsAwaitingFiles(streams, backend, token);
     if (packs.size > 0) await backend.fetchFileLists([...packs], token);
   }
 
-  private async checkDebridCache(
+  private async ensureDebridAvailability(
     streams: SourceStream[],
     provider?: DebridProvider,
     token?: string

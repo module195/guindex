@@ -32,9 +32,11 @@ await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
 
 process.env.TORRENT_INDEXER_URL = `http://127.0.0.1:${server.address().port}`;
 process.env.STREMIO_ADDON_SOURCES = '[]';
-process.env.TORRENT_INDEXER_REQUEST_BUDGET_MS = '1500';
+// Orçamento folgado: no teste da lista lenta, quem corta é a espera própria dela
+process.env.TORRENT_INDEXER_REQUEST_BUDGET_MS = '5000';
 process.env.TORRENT_INDEXER_DEBRID_MARGIN_MS = '500';
-process.env.TORRENT_INDEXER_DEBRID_MAX_WAIT_MS = '200';
+delete process.env.TORRENT_INDEXER_DEBRID_MAX_WAIT_MS;
+process.env.TORBOX_FILE_LIST_MAX_WAIT_MS = '200';
 process.env.TORRENT_INDEXER_WARM_EXTRA_QUERIES = '0';
 
 const { StreamController } = await import('../dist/controllers/stream-controller.js');
@@ -49,6 +51,8 @@ TorboxClient.prototype.checkTorrentsCached = async function (hashes, listFiles) 
   if (listFiles) {
     torbox.listCalls.push([...hashes]);
     await torbox.beforeLists();
+  } else {
+    await torbox.beforeCheck();
   }
   return hashes.filter((h) => torbox.items[h]).map((hash) => {
     const { files, ...item } = torbox.items[hash];
@@ -67,7 +71,7 @@ beforeEach(() => {
   request++;
   indexed = [];
   live = [];
-  torbox = { items: {}, account: [], listCalls: [], beforeLists: async () => {} };
+  torbox = { items: {}, account: [], listCalls: [], beforeLists: async () => {}, beforeCheck: async () => {} };
   TorrentIndexerProvider.searchCache.clear();
   StreamController.streamCache.clear();
   TorrentIndexerProvider.cinemetaCache.set(`movie:${MOVIE}`, { data: { name: 'The Matrix', year: 1999, runtime: '136 min' }, ts: Date.now() });
@@ -171,10 +175,16 @@ test('pack sem files: tamanho e nome do episódio pela lista do TorBox, sem file
   assert.equal(stream.fileIdx, undefined, 'a ordem da lista do TorBox não é garantida');
   assert.equal(stream.behaviorHints.duration, undefined);
   assert.notEqual(cacheControl(response, 'series', id), 'no-store');
+});
 
-  // Outro episódio do mesmo pack: a lista já está em memória
-  const next = only(await ask('series', `${SHOW}:1:3`, withTorbox()));
-  assert.equal(next.behaviorHints.videoSize, 3 * GB);
+test('episódio 2 e depois o 3 do mesmo pack: uma chamada só de list_files', async () => {
+  const hash = hashOf(1);
+  indexed = [pack(hash)];
+  torbox.items[hash] = { name: RELEASE, size: 8 * GB, files: sizedFiles() };
+  const second = only(await ask('series', `${SHOW}:1:2`, withTorbox()));
+  const third = only(await ask('series', `${SHOW}:1:3`, withTorbox()));
+  assert.deepEqual([second, third].map((s) => s.behaviorHints.videoSize), [2 * GB, 3 * GB]);
+  assert.match(third.behaviorHints.filename, /^The\.Boys\.S01E03\./);
   assert.deepEqual(torbox.listCalls, [[hash]]);
 });
 
@@ -225,7 +235,7 @@ test('nome repetido em pastas diferentes: vale o caminho; arquivo que não apare
   assert.notEqual(cacheControl(response, 'series', id), 'no-store', 'a lista veio: nada mais a esperar');
 });
 
-test('list_files lento: a resposta sai no prazo, sem ficar guardada, e o pedido seguinte traz o episódio', async () => {
+test('list_files lento: a resposta sai na espera própria da lista, sem ficar guardada, e o pedido seguinte traz o episódio', async () => {
   const hash = hashOf(1);
   indexed = [pack(hash)];
   torbox.items[hash] = { name: RELEASE, size: 8 * GB, files: sizedFiles() };
@@ -243,6 +253,19 @@ test('list_files lento: a resposta sai no prazo, sem ficar guardada, e o pedido 
   assert.equal(only(second).behaviorHints.videoSize, 2 * GB);
   assert.notEqual(cacheControl(second, 'series', id), 'no-store');
   assert.equal(torbox.listCalls.length, 1);
+});
+
+test('selo mais lento que a espera da lista: a resposta espera por ele e ainda pega a lista', async () => {
+  const hash = hashOf(1);
+  indexed = [pack(hash)];
+  torbox.items[hash] = { name: RELEASE, size: 8 * GB, files: sizedFiles() };
+  torbox.beforeCheck = () => sleep(400);
+  torbox.beforeLists = () => sleep(50);
+  const id = `${SHOW}:1:2`;
+  const response = await ask('series', id, withTorbox());
+  assert.equal(only(response).behaviorHints.cached, true);
+  assert.equal(only(response).behaviorHints.videoSize, 2 * GB);
+  assert.notEqual(cacheControl(response, 'series', id), 'no-store');
 });
 
 for (const [name, beforeLists] of [
