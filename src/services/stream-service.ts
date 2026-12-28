@@ -254,7 +254,7 @@ export class StreamService {
       behaviorHints.fallbackMagnet = options.fallbackMagnet;
     }
 
-    const sourceLabelMeta = StreamService.pickIndexer(sourceStream, behaviorHints);
+    const sourceLabelMeta = StreamService.pickIndexer(sourceStream);
     if (sourceLabelMeta) metadata.indexer = sourceLabelMeta;
 
     // O AIOStreams só lê estes campos de behaviorHints; no topo eles ficam invisíveis para seeders()/indexer()/age().
@@ -463,21 +463,13 @@ export class StreamService {
     return undefined;
   }
 
-  private static pickIndexer(
-    stream: SourceStream,
-    behaviorHints: StremioStreamBehaviorHints | undefined
-  ): string | undefined {
+  private static pickIndexer(stream: SourceStream): string | undefined {
     if (stream.indexer && stream.indexer.trim()) {
       return stream.indexer.trim();
     }
 
     if (stream.source && stream.source.trim()) {
       return stream.source.trim();
-    }
-
-    if (behaviorHints?.bingeGroup) {
-      const parts = behaviorHints.bingeGroup.split('|');
-      if (parts[0]) return parts[0];
     }
 
     // O link de resolve aponta para o próprio GuIndex, então o host dele nunca é o indexer.
@@ -497,14 +489,14 @@ export class StreamService {
     }
   }
 
+  /**
+   * Um grupo por torrent e debrid. Sem o nome do site: dois sites listam o mesmo hash, o
+   * rótulo alterna entre pedidos e o Stremio não seguiria no pack no próximo episódio.
+   * O hash fica no fim, onde pickInfoHash (stremio-addon-provider.ts) o procura.
+   */
   private static buildBingeGroup(stream: SourceStream, provider: DebridProvider): string | undefined {
     const hash = stream.infoHash?.trim();
-    const source = stream.source?.trim();
-    if (!hash || !source) {
-      return undefined;
-    }
-
-    return `${source.toLowerCase()}|${provider}|${hash.toLowerCase()}`;
+    return hash ? `guindex|${provider}|${hash.toLowerCase()}` : undefined;
   }
 
   private static buildTorboxName(stream: SourceStream, fallbackTitle: string): string {

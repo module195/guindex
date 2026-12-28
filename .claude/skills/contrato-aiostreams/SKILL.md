@@ -14,7 +14,7 @@ O AIOStreams (github.com/Viren070/AIOStreams) agrega addons e reaplica parse, fi
 3. **`behaviorHints.filename` é parseado pelo PTT** (`@viren070/parse-torrent-title`). Mande o nome real do release/arquivo, sem carimbo de site e sem decorações (idiomas, tamanho, nome do indexer), senão o release group e o idioma saem errados.
 4. **Idioma pt-BR**: o parser só reconhece `🇧🇷`, `PT-BR`/`PTBR` ou `Portuguese Brazil`. "Nacional" e o sufixo `(brazilian)` do torrent-indexer não geram idioma.
 5. **Detecção de idioma do guindex não pode usar códigos de 2 letras soltos** sobre título/sinopse: "Tropa **de** Elite" virava alemão. Confira só no nome do release.
-6. **`bingeGroup` sempre presente** (todos os providers) para o "próximo episódio" funcionar.
+6. **`bingeGroup` sempre presente** (todos os providers) para o "próximo episódio" funcionar. O formato é `guindex|<debrid>|<hash>`: um grupo por torrent e debrid, sem o rótulo do site, que alterna entre pedidos quando dois sites listam o mesmo hash. Vale para o guindex instalado direto no Stremio; o AIOStreams calcula o próprio grupo.
 7. **Selo de cache**: `cached: true` só quando o debrid confirmou. Real-Debrid quase nunca confirma (ver skill `debrid-apis`), então o filtro "só cacheados" do AIOStreams corta streams RD.
 8. Quem usa o guindex com debrid próprio deve deixá-lo **fora** do Service Wrap / Reconfigure Service do AIOStreams.
 
