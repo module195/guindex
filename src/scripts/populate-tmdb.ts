@@ -91,7 +91,6 @@ async function populateIndex() {
           
           try {
             // /indexers/multi aceita vários q e aquece o cache de cada indexer.
-            // (rota inventada cai no catch-all "/" do torrent-indexer, que responde 200.)
             const searchUrl = new URL(`${INDEXER_URL}/indexers/multi`);
             for (const q of queries) {
               searchUrl.searchParams.append('q', q);

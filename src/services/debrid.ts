@@ -55,6 +55,8 @@ export interface DebridBackend {
    * A que falha fica marcada (`files: null`); a promise não rejeita.
    */
   fetchFileLists(hashes: string[], token: string): Promise<void>;
+  /** O debrid recusou o token há pouco: inválido, vencido ou conta bloqueada. */
+  isTokenRefused(token: string): boolean;
   /** O debrid já recusou esse arquivo. */
   isBlocked(hash: string, context?: StreamContext): boolean;
   resolvePlayback(request: PlaybackRequest): Promise<DirectLink>;
@@ -69,6 +71,7 @@ const torbox: DebridBackend = {
   checkCached: (hashes, token, onAnswer) => TorboxService.checkCachedInfoHashes(hashes, token, onAnswer),
   knownDetails: (hash, token) => TorboxService.knownDetails(hash, token),
   fetchFileLists: (hashes, token) => TorboxService.fetchFileLists(hashes, token),
+  isTokenRefused: (token) => TorboxService.isTokenRefused(token),
   isBlocked: () => false,
   async resolvePlayback({ magnet, url, token, context, userIp }) {
     const service = new TorboxService(token, { userIp });
@@ -93,6 +96,7 @@ const realdebrid: DebridBackend = {
   },
   knownDetails: () => undefined,
   fetchFileLists: async () => undefined,
+  isTokenRefused: (token) => RealDebridService.isTokenRefused(token),
   isBlocked: (hash, context) => RealDebridService.isBlocked(hash, context),
   async resolvePlayback({ magnet, token, context }) {
     if (!magnet) throw new Error('Magnet is required for Real-Debrid playback');

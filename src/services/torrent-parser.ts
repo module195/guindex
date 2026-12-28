@@ -14,6 +14,14 @@ import {
 import { episodesInName } from '../utils/episode-chain.js';
 import { RELEASE_FILE_EXTENSION } from './audio-language.js';
 import { magnetInfoHash, normalizeBtih } from '../utils/btih.js';
+import {
+  bareEpisodes,
+  decodeHtmlLetters,
+  hasOtherSubtitle,
+  isNameless,
+  isOtherSequel,
+  type BareEpisodes,
+} from './title-match.js';
 import type {
   ParsedIdInfo,
   CinemetaMeta,
@@ -662,6 +670,15 @@ export class TorrentParser {
       if (this.hasEpisodePattern(torrent)) {
         return false;
       }
+      const names = this.ownNames(torrent);
+      // A página da trilogia leva o IMDb do primeiro filme em todos os torrents:
+      // quem diz qual filme é o nome do próprio torrent.
+      if (names.some((name) => isOtherSequel(name, targetTitles))) {
+        return false;
+      }
+      if (!imdb && names.some((name) => hasOtherSubtitle(name, targetTitles)) && !this.namesHaveYear(names, releaseYear)) {
+        return false;
+      }
       if (releaseYear !== undefined) {
         // Um ano no nome ("Blade Runner 2049 (2017)") não pode descartar o
         // filme: basta um dos anos do título bater, com ±1 de tolerância.
@@ -679,8 +696,20 @@ export class TorrentParser {
       // (série "Harry Potter" de 2026 x "Harry Potter e a Pedra Filosofal (2001)").
       // Fica de fora o que é anterior à estreia da série ou não mostra sinal
       // nenhum de série (temporada, episódio, pack, "série" no nome).
-      if (!imdb && !this.looksLikeSeriesRelease(torrent, texts, releaseYear)) {
+      // O site põe o IMDb da série também nos filmes dela ("Breaking Bad - O Filme").
+      const ownNames = this.ownNames(torrent);
+      if (ownNames.some((name) => TorrentParser.NOT_EPISODES_REGEX.test(name))) {
         return false;
+      }
+      const bare = this.ownBareEpisodes(torrent, targetTitles);
+      if (!this.looksLikeSeriesRelease(torrent, texts, imdb ? undefined : releaseYear)) {
+        // Com IMDb e sem marca nenhuma o torrent fica, avisado e no fim da lista (hasUncertainEpisode)
+        const isFilm = ownNames.some((name) => TorrentParser.FILM_REGEX.test(name.replace(/[._]/g, ' ')));
+        if (!imdb || (isFilm && bare === undefined)) return false;
+      }
+      if (bare && parsed.episode !== undefined) {
+        const fits = this.fitsBareEpisodes(bare, ownNames, context);
+        if (fits !== undefined) return fits;
       }
 
       const ownSeason = this.extractOwnSeason(torrent, targetTitles);
@@ -740,6 +769,118 @@ export class TorrentParser {
     }
 
     return true;
+  }
+
+  /** Legendas avulsas e extras: não têm o episódio. "+ Extras" e "com extras" são packs normais. */
+  static readonly NOT_EPISODES_REGEX = /\blegendas\s+(?:\d{1,2}(?!\d)|srt|temporada)|(?<![+&]\s?|\b(?:com|with|and|e)\s)\bextras\b/i;
+
+  /** Filme da série: "Patrulha Canina: O Filme", "Breaking Bad The Movie". */
+  static readonly FILM_REGEX = /\b(?:filme|movie)\b/i;
+
+  /** Nomes do próprio torrent (título e dn do magnet), sem o nome da página. */
+  ownNames(torrent: TorrentLike): string[] {
+    const record = torrent as Record<string, unknown>;
+    const magnet = this.toString(record.magnet_link) || this.toString(record.magnet);
+    return [this.toString(record.title), magnet ? this.extractMagnetDisplayName(magnet) : undefined]
+      .filter((name): name is string => !!name)
+      .map(stripAudioSuffix);
+  }
+
+  private namesHaveYear(names: string[], year: number | undefined): boolean {
+    if (year === undefined) return false;
+    return names.some((name) =>
+      [...name.matchAll(/(?<!\d)((?:19[5-9]\d|20\d\d))(?!\d)/g)].some((match) => Math.abs(Number(match[1]) - year) <= 1),
+    );
+  }
+
+  /** Episódio solto do nome do torrent ("One Piece - 809 [720p]"); nada se ele já tem SxxEyy. */
+  private ownBareEpisodes(torrent: TorrentLike, targetTitles: string[]): BareEpisodes | undefined {
+    const names = this.ownNames(torrent);
+    if (names.some((name) => episodesInName(name).size > 0 || /\b\d{1,2}x\d{2,3}\b/i.test(name))) return undefined;
+    for (const name of names) {
+      const bare = bareEpisodes(TorrentParser.withoutNumberedTitle(name, targetTitles));
+      if (bare) return bare;
+    }
+    return undefined;
+  }
+
+  /**
+   * O número solto cobre o episódio pedido? Ele pode contar desde o começo da série
+   * (One Piece 809) ou da temporada ("The Final Season - 12"). Fora da 1ª temporada,
+   * a contagem da temporada só vale se o nome falar em temporada. Sem a posição do
+   * episódio na série não dá para decidir: undefined.
+   */
+  private fitsBareEpisodes(bare: BareEpisodes, names: string[], context: MatchContext): boolean | undefined {
+    const { season, episode } = context.parsed;
+    if (episode === undefined) return undefined;
+    const covers = (value: number | undefined) => value !== undefined && value >= bare.start && value <= bare.end;
+    const ownSeason = names
+      .map((name) => this.extractOwnSeason({ title: name }, context.targetTitles))
+      .find((value) => value !== undefined);
+    if (ownSeason !== undefined) return ownSeason === season && covers(episode);
+    if (covers(context.absoluteEpisode)) return true;
+    if (covers(episode) && (season === 1 || names.some((name) => /\b(?:season|temporada)\b/i.test(name)))) return true;
+    return context.absoluteEpisode === undefined && season !== 1 ? undefined : false;
+  }
+
+  /**
+   * Todos os anos do nome são bem depois da temporada pedida: os sites põem o IMDb do
+   * anime na série em carne e osso ("ONE.PIECE.A.Série.S02.2026" na 2ª temporada, de 2001).
+   */
+  private isLaterRemake(torrent: TorrentLike, seasonYear: number | undefined): boolean {
+    if (seasonYear === undefined) return false;
+    const years = this.ownNames(torrent).flatMap((name) =>
+      [...name.matchAll(/(?<!\d)((?:19[5-9]\d|20\d\d))(?!\d)/g)].map((match) => Number(match[1])),
+    );
+    return years.length > 0 && years.every((year) => year > seasonYear + 10);
+  }
+
+  /** O torrent passou no filtro, mas o nome não garante o episódio: vai para o fim, com aviso. */
+  hasUncertainEpisode(torrent: TorrentLike, context: MatchContext): boolean {
+    if (context.type.toLowerCase() === 'movie' || context.parsed.episode === undefined) return false;
+    if (this.isLaterRemake(torrent, context.seasonYear)) return true;
+    return (
+      this.ownBareEpisodes(torrent, context.targetTitles) === undefined &&
+      !this.looksLikeSeriesRelease(torrent, this.collectSearchableTexts(torrent))
+    );
+  }
+
+  /** Ano de estreia da temporada, pela data do primeiro episódio dela no Cinemeta. */
+  seasonYear(meta: CinemetaMeta | undefined, season?: number): number | undefined {
+    if (!meta || !Array.isArray(meta.videos) || !season) return undefined;
+    const years = meta.videos
+      .filter((video) => Number(video.season) === season)
+      .map((video) => new Date(String(video.released ?? '')).getUTCFullYear())
+      .filter((year) => Number.isFinite(year));
+    return years.length > 0 ? Math.min(...years) : undefined;
+  }
+
+  /** Posição do episódio na série inteira, contando as temporadas do Cinemeta (sem os especiais). */
+  absoluteEpisode(meta: CinemetaMeta | undefined, season?: number, episode?: number): number | undefined {
+    if (!meta || !Array.isArray(meta.videos) || !season || !episode) return undefined;
+    let position = 0;
+    let found = false;
+    for (const video of meta.videos) {
+      const videoSeason = Number(video.season);
+      const videoEpisode = Number(video.episode);
+      if (!(videoSeason > 0) || !(videoEpisode > 0)) continue;
+      if (videoSeason < season || (videoSeason === season && videoEpisode <= episode)) position++;
+      if (videoSeason === season && videoEpisode === episode) found = true;
+    }
+    return found ? position : undefined;
+  }
+
+  /**
+   * Título do torrent; quando ele só diz a resolução ("1080p (brazilian, eng)"), o nome
+   * da página, ou o do filme pedido, vai na frente.
+   */
+  namedTitle(torrent: TorrentLike, fallbackTitle: string): string | undefined {
+    const title = this.extractTitle(torrent);
+    const name = title ? stripAudioSuffix(title) : undefined;
+    if (!name || !isNameless(name)) return title;
+    const page = this.toString((torrent as Record<string, unknown>).original_title);
+    const pageName = page ? stripAudioSuffix(page).trim() : '';
+    return `${pageName && !isNameless(pageName) ? pageName : fallbackTitle} ${name}`.trim();
   }
 
   /**
@@ -1045,6 +1186,12 @@ export class TorrentParser {
   /** "3 Temporada", sem "ª". Só no nome do próprio torrent (extractOwnSeason). */
   static readonly BARE_SEASON_PATTERN = { regex: /(?<!\d)(\d{1,2})[\s._]+temporada\b/i, group: 1 };
 
+  /** Erros de digitação dos sites: "7 temporda", "FriendsS06". Também só no nome do próprio torrent. */
+  static readonly TYPO_SEASON_PATTERNS: { regex: RegExp; group: number }[] = [
+    { regex: /(?<!\d)(\d{1,2})[ªº°ao]?[\s._]+(?:temporda|tempoarda|temporad|tempoada|tenporada|temprada)s?\b/i, group: 1 },
+    { regex: /(?<=[a-z]{3})S(\d{2})(?:E\d{1,3})*(?![\da-z])/i, group: 1 },
+  ];
+
   /** Mais de uma temporada sem ser faixa: "1ª e 2ª Temporada", "Temporada 1, 2 e 3", "S01-05", "5 Temporadas". */
   static readonly SEASON_LIST_PATTERNS: RegExp[] = [
     /\b(?:temporadas|seasons)\b/i,
@@ -1122,7 +1269,11 @@ export class TorrentParser {
     const seasons = new Set<number>();
     for (const name of names) {
       // O primeiro padrão que casa vale, na ordem de sempre; "3 Temporada" é o último
-      for (const { regex, group } of [...TorrentParser.SEASON_PATTERNS, TorrentParser.BARE_SEASON_PATTERN]) {
+      for (const { regex, group } of [
+        ...TorrentParser.SEASON_PATTERNS,
+        TorrentParser.BARE_SEASON_PATTERN,
+        ...TorrentParser.TYPO_SEASON_PATTERNS,
+      ]) {
         const found = [...name.matchAll(new RegExp(regex, 'gi'))]
           .map((match) => Number(match[group]))
           .filter((season) => season > 0 && season < 200);
@@ -1532,7 +1683,7 @@ export class TorrentParser {
       const raw = part[2] === '=' ? part.slice(3) : part.includes('=') ? '' : part.slice(2);
       if (!raw) continue;
       try {
-        const value = capText(decodeURIComponent(raw.replace(/\+/g, ' '))).trim();
+        const value = decodeHtmlLetters(capText(decodeURIComponent(raw.replace(/\+/g, ' ')))).trim();
         if (value) return value;
       } catch {
         continue;
@@ -1569,8 +1720,8 @@ export class TorrentParser {
     const fallback = displayTitle || this.extractFileName(torrent) || rawTorrentTitle;
 
     if (!selectedFilePath) {
-      // No file selected from a pack — return clean title (likely a single-file torrent)
-      return fallback;
+      // Sem arquivo escolhido é o título do torrent: a barra de "Dublado / Dual" não é pasta
+      return fallback.replace(/\s*[/\\]+\s*/g, ' - ');
     }
 
     // If the path already has a folder prefix (contains / or \), use it as-is
@@ -1632,13 +1783,14 @@ export class TorrentParser {
   buildDisplayTitle(torrent: TorrentLike, fallbackTitle: string): string {
     let title = fallbackTitle;
 
-    const extracted = this.extractTitle(torrent);
+    const extracted = this.namedTitle(torrent, fallbackTitle);
     if (extracted && extracted.trim()) {
-      title = extracted.trim();
+      title = stripAudioSuffix(extracted.trim());
     }
 
+    // Só com nenhum ano no nome: "Avatar (2010) ... (2009)" confundia quem escolhe pelo ano
     const year = this.extractYear(torrent);
-    if (year !== undefined && !new RegExp(`\\b${year}\\b`).test(title)) {
+    if (year !== undefined && !/(?<!\d)(?:19[5-9]\d|20\d\d)(?!\d)/.test(title)) {
       title = `${title} (${year})`;
     }
 
@@ -2142,21 +2294,21 @@ export class TorrentParser {
   }
 
   inferQualityFromTitle(title: string): string | undefined {
-    const match = title.match(/(4k|UHD|2160p|1440p|FHD|FULLHD|1080p|HD|720p|480p|360p)/i);
-    if (match?.[1]) {
-      const q = match[1].toLowerCase();
-      if (q === '4k' || q === 'uhd') return '4K';
-      if (q === 'fhd' || q === 'fullhd') return '1080p';
-      if (q === 'hd') return '720p';
-      return q;
-    }
+    // A resolução entre colchetes é do release; a solta pode ser do título da página
+    // ("480P MP4 LEGENDADO [Erai raws] ... [1080p]").
+    const explicit = title.match(/\[(2160p|1440p|1080p|720p|480p|360p)\]/i) ?? title.match(/(2160p|1440p|1080p|720p|480p|360p)/i);
+    if (explicit?.[1]) return explicit[1].toLowerCase();
+    if (/(4k|UHD)/i.test(title)) return '4K';
+    if (/(FHD|FULL[\s.-]?HD)/i.test(title)) return '1080p';
+    if (/(?:^|[^a-z0-9])HD(?![a-z0-9])/i.test(title)) return '720p';
+    if (/\bSD\b/.test(title)) return '480p';
 
     // Fallback: infer from source tag when no explicit resolution
+    if (/\b(cam|hdcam|camrip|telesync|telecine)\b/i.test(title)) return 'CAM';
     if (/\b(blu[\s.-]?ray|bdrip|bdremux|remux)\b/i.test(title)) return '1080p';
     if (/\b(web[\s.-]?dl|webrip)\b/i.test(title)) return '720p';
     if (/\b(hdtv|hdrip)\b/i.test(title)) return '720p';
     if (/\b(dvdrip|dvdscr)\b/i.test(title)) return '480p';
-    if (/\b(cam|hdcam|telesync|telecine)\b/i.test(title)) return 'CAM';
 
     return undefined;
   }

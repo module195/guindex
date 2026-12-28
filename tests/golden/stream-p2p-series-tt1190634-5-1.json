@@ -1,8 +1,40 @@
 {
   "streams": [
     {
+      "name": "GuIndex 🇧🇷\n1080p",
+      "title": "📂 The Boys S05E01 1080p WEB-DL DUAL\n📄 The.Boys.S05E01.1080p.mkv\n\n🔊 Áudio em português",
+      "url": "magnet:?xt=urn:btih:2222222222222222222222222222222222222222&dn=x",
+      "infoHash": "2222222222222222222222222222222222222222",
+      "sources": [
+        "dht:2222222222222222222222222222222222222222"
+      ],
+      "size": 2147483648,
+      "seeders": 5,
+      "fileIdx": 0,
+      "quality": "1080p",
+      "languages": [
+        "Portuguese"
+      ],
+      "indexer": "betor",
+      "folderName": "x",
+      "filename": "The.Boys.S05E01.1080p.PT-BR.mkv",
+      "releaseGroup": "betor",
+      "behaviorHints": {
+        "videoSize": 2147483648,
+        "notWebReady": true,
+        "realDebridReady": false,
+        "bingeGroup": "guindex|realdebrid|2222222222222222222222222222222222222222",
+        "fallbackMagnet": "magnet:?xt=urn:btih:2222222222222222222222222222222222222222&dn=x",
+        "seeders": 5,
+        "indexer": "BeTor",
+        "folderName": "x",
+        "folderSize": 2254857830,
+        "filename": "The.Boys.S05E01.1080p.PT-BR.mkv"
+      }
+    },
+    {
       "name": "GuIndex 🇧🇷 🇺🇸\n1080p",
-      "title": "The.Boys.S05E01-02.1080p.WEB-DL.DUAL.5.1 (brazilian, eng) (2026)",
+      "title": "The.Boys.S05E01-02.1080p.WEB-DL.DUAL.5.1 (2026)\n\n🔊 Dublado em português + inglês",
       "url": "magnet:?xt=urn:btih:2f0d75179c730a14ca2c9739c2df337629b9cfa9&dn=The.Boys.S05E01-02.1080p.WEB-DL.DUAL.5.1&tr=udp%3a%2f%2ftracker.openbittorrent.com%3a80%2fannounce&tr=udp%3a%2f%2ftracker.opentrackr.org%3a1337%2fannounce&tr=udp%3A%2F%2Fp4p.arenabg.com%3A1337%2Fannounce&tr=udp%3A%2F%2Fretracker.hotplug.ru%3A2710%2Fannounce&tr=http%3A%2F%2Ftracker.bt4g.com%3A2095%2Fannounce&tr=http%3A%2F%2Fbt.okmp3.ru%3A2710%2Fannounce&tr=udp%3A%2F%2Ftracker.torrent.eu.org%3A451%2Fannounce&tr=http%3A%2F%2Ftracker.mywaifu.best%3A6969%2Fannounce&tr=udp%3A%2F%2Fttk2.nbaonlineservice.com%3A6969%2Fannounce&tr=http%3A%2F%2Ftracker.privateseedbox.xyz%3A2710%2Fannounce&tr=udp%3A%2F%2Fevan.im%3A6969%2Fannounce",
       "infoHash": "2f0d75179c730a14ca2c9739c2df337629b9cfa9",
       "sources": [
@@ -40,40 +72,8 @@
       }
     },
     {
-      "name": "GuIndex 🇧🇷\n1080p",
-      "title": "📂 The Boys S05E01 1080p WEB-DL DUAL\n📄 The.Boys.S05E01.1080p.mkv",
-      "url": "magnet:?xt=urn:btih:2222222222222222222222222222222222222222&dn=x",
-      "infoHash": "2222222222222222222222222222222222222222",
-      "sources": [
-        "dht:2222222222222222222222222222222222222222"
-      ],
-      "size": 2147483648,
-      "seeders": 5,
-      "fileIdx": 0,
-      "quality": "1080p",
-      "languages": [
-        "Portuguese"
-      ],
-      "indexer": "betor",
-      "folderName": "x",
-      "filename": "The.Boys.S05E01.1080p.PT-BR.mkv",
-      "releaseGroup": "betor",
-      "behaviorHints": {
-        "videoSize": 2147483648,
-        "notWebReady": true,
-        "realDebridReady": false,
-        "bingeGroup": "guindex|realdebrid|2222222222222222222222222222222222222222",
-        "fallbackMagnet": "magnet:?xt=urn:btih:2222222222222222222222222222222222222222&dn=x",
-        "seeders": 5,
-        "indexer": "BeTor",
-        "folderName": "x",
-        "folderSize": 2254857830,
-        "filename": "The.Boys.S05E01.1080p.PT-BR.mkv"
-      }
-    },
-    {
       "name": "GuIndex 🇧🇷\n720p",
-      "title": "📂 The Boys S05 Completa 720p DUAL\n📄 The.Boys.S05E01.720p.mkv",
+      "title": "📂 The Boys S05 Completa 720p DUAL\n📄 The.Boys.S05E01.720p.mkv\n\n🔊 Áudio em português",
       "url": "magnet:?xt=urn:btih:3333333333333333333333333333333333333333&dn=x",
       "infoHash": "3333333333333333333333333333333333333333",
       "sources": [

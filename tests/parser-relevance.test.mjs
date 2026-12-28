@@ -129,7 +129,7 @@ test('release da série sem IMDb continua entrando (Harry Potter)', () => {
 const { results: breakingBad } = JSON.parse(
   readFileSync(new URL('./fixtures/breaking-bad-multi-2026-12-28.json', import.meta.url), 'utf8'),
 );
-const FAN_MOVIE = '354e18fe'; // filme de fã com o IMDb da série e sem temporada no nome
+// 354e18fe, o filme de fã que o site marca com o IMDb da série, fica de fora de todos
 for (const [season, ep, expected] of [
   [1, 1, ['bbd4d315', 'e5979154', 'e9876a16', 'c1f61689', 'abde0d9e']],
   [2, 1, ['f32eb77f', '8bc586d0']],
@@ -138,7 +138,7 @@ for (const [season, ep, expected] of [
   test(`Breaking Bad S${season}E${ep}: só os packs da temporada pedida`, () => {
     const context = { parsed: { imdbId: 'tt0903747', season, episode: ep }, type: 'series', targetTitles: ['Breaking Bad'] };
     const kept = breakingBad.filter((t) => parser.isRelevantTorrent(t, context)).map((t) => t.info_hash.slice(0, 8));
-    assert.deepEqual(kept.sort(), [...expected, FAN_MOVIE].sort());
+    assert.deepEqual(kept.sort(), [...expected].sort());
   });
 }
 

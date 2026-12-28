@@ -1,8 +1,8 @@
 [
   {
     "name": "GuIndex\n1080p",
-    "title": "Outlander.Blood.of.My.Blood.S02E01.WEB-DL.1080p.x264.DUAL.5.1-STARCKFILMES (brazilian, eng) (2026)\nSeeders: 113 | Size: 1.7 GB | [Starck Filmes]\n🇧🇷 / 🇺🇸",
-    "fileName": "Outlander.Blood.of.My.Blood.S02E01.WEB-DL.1080p.x264.DUAL.5.1-STARCKFILMES (brazilian, eng) (2026)",
+    "title": "Outlander.Blood.of.My.Blood.S02E01.WEB-DL.1080p.x264.DUAL.5.1-STARCKFILMES (2026)\nSeeders: 113 | Size: 1.7 GB | [Starck Filmes]\n🇧🇷 / 🇺🇸",
+    "fileName": "Outlander.Blood.of.My.Blood.S02E01.WEB-DL.1080p.x264.DUAL.5.1-STARCKFILMES (2026)",
     "source": "Starck Filmes",
     "indexer": "baixarapido",
     "indexerLabel": "Baixa Rápido",
@@ -13,6 +13,7 @@
       "Portuguese",
       "English"
     ],
+    "singleEpisode": true,
     "infoHash": "bfebc400d1d7d2320522f3ebd872a9816b28eb0b",
     "trackers": [
       "https://tracker.yemekyedim.com:443/announce",
@@ -45,14 +46,14 @@
       "type": "series",
       "season": 2,
       "episode": 1,
-      "title": "Outlander.Blood.of.My.Blood.S02E01.WEB-DL.1080p.x264.DUAL.5.1-STARCKFILMES (brazilian, eng) (2026)",
+      "title": "Outlander.Blood.of.My.Blood.S02E01.WEB-DL.1080p.x264.DUAL.5.1-STARCKFILMES (2026)",
       "year": 2026
     }
   },
   {
     "name": "GuIndex\n1080p",
-    "title": "Outlander Blood of My Blood S02E01 1080p WEB-DL x264 DUAL 5 1 (brazilian, eng) (2026)\nSeeders: 115 | [Baixarapido]\n🇧🇷 / 🇺🇸",
-    "fileName": "Outlander Blood of My Blood S02E01 1080p WEB-DL x264 DUAL 5 1 (brazilian, eng) (2026)",
+    "title": "Outlander Blood of My Blood S02E01 1080p WEB-DL x264 DUAL 5 1 (2026)\nSeeders: 115 | [Baixarapido]\n🇧🇷 / 🇺🇸",
+    "fileName": "Outlander Blood of My Blood S02E01 1080p WEB-DL x264 DUAL 5 1 (2026)",
     "source": "Baixarapido",
     "indexer": "bludv_ru",
     "indexerLabel": "BluDV",
@@ -64,6 +65,7 @@
       "Portuguese",
       "English"
     ],
+    "singleEpisode": true,
     "infoHash": "46ac3b48266ad72172427c65ccb1486d3e96e097",
     "trackers": [
       "udp://tracker.openbittorrent.com:80/announce",
@@ -84,7 +86,7 @@
       "type": "series",
       "season": 2,
       "episode": 1,
-      "title": "Outlander Blood of My Blood S02E01 1080p WEB-DL x264 DUAL 5 1 (brazilian, eng) (2026)",
+      "title": "Outlander Blood of My Blood S02E01 1080p WEB-DL x264 DUAL 5 1 (2026)",
       "year": 2026
     }
   }

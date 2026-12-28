@@ -103,11 +103,12 @@ function stripAccents(value: string): string {
   return value.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 }
 
+/** O "%" fica: sem ele a série "3%" virava "3". */
 function dotted(value: string): string {
   return stripAccents(value)
     .replace(LEADING_SYMBOLS, '')
     .slice(0, MAX_TITLE_CHARS)
-    .split(/[^A-Za-z0-9]+/)
+    .split(/[^A-Za-z0-9%]+/)
     .filter(Boolean)
     .join('.');
 }

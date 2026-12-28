@@ -106,7 +106,7 @@ test('torrent de addon direct segue pelo debrid, e o JSON do addon não liga o d
   assert.equal((await torrents.getStreams('movie', 'tt0137523'))[0].direct, undefined);
 });
 
-test('/stream com TorBox: link direto intacto, no fim da lista e fora do limite do TorBox', async () => {
+test('/stream com TorBox: link direto toca na hora, então vem antes dos que faltam baixar, e fora do limite do TorBox', async () => {
   const id = 'tt7000001';
   cinemeta('movie', id, { name: 'Filme', year: '2020' });
   SOURCES.splice(0, SOURCES.length, direct, new StremioAddonProvider('Torrents', 'https://torrents.example'));
@@ -126,7 +126,7 @@ test('/stream com TorBox: link direto intacto, no fim da lista e fora do limite 
     id,
     extra: { debridProvider: 'torbox', torboxToken: 'token-de-teste', requestBaseUrl: 'https://guindex.example' },
   });
-  assert.equal(streams.at(-1).url, 'https://s.example/4k');
+  assert.equal(streams[0].url, 'https://s.example/4k');
   assert.equal(streams.filter((stream) => stream.url.includes('/resolve')).length, 15);
   assert.equal(streams.length, 16);
 });

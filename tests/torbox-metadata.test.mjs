@@ -124,9 +124,9 @@ test('pack com files sem tamanho, sem debrid: fileIdx do episódio, tamanho tota
   indexed = [pack(hashOf(1), { files: unsizedFiles })];
   const stream = only(await ask('series', `${SHOW}:1:2`));
   assert.equal(stream.fileIdx, 1);
-  assert.equal(stream.behaviorHints.videoSize, 8 * GB);
+  assert.equal(stream.behaviorHints.videoSize, undefined, 'o total do pack não é o tamanho do episódio');
   assert.equal(stream.behaviorHints.duration, undefined);
-  assert.equal(stream.behaviorHints.folderSize, undefined);
+  assert.equal(stream.behaviorHints.folderSize, 8 * GB);
   assert.match(stream.behaviorHints.filename, /^The\.Boys\.S01E02\./);
 });
 
@@ -158,6 +158,17 @@ test('stream em cache sem tamanho no indexer sai com o total do TorBox já na pr
   assert.equal(byHash.get(cached).behaviorHints.duration, 136 * 60);
   assert.equal(byHash.get(other).behaviorHints.videoSize, undefined, 'fora do cache continua sem tamanho');
   assert.deepEqual(torbox.listCalls, [], 'filme não pede lista de arquivos');
+});
+
+test('tamanho errado do site perde para o total do TorBox; diferença de arredondamento não muda nada', async () => {
+  const [wrong, rounded] = [hashOf(1), hashOf(2)];
+  indexed = [movie(wrong, { size: '1.65 GB' }), movie(rounded, { size: '12 GB' })];
+  torbox.items[wrong] = { name: 'The.Matrix', size: 11.7 * GB };
+  torbox.items[rounded] = { name: 'The.Matrix', size: 11.9 * GB };
+  const response = await ask('movie', MOVIE, withTorbox());
+  const sizeOf = (hash) => response.streams.find((s) => s.infoHash === hash).behaviorHints.videoSize;
+  assert.equal(sizeOf(wrong), 11.7 * GB);
+  assert.equal(sizeOf(rounded), 12 * GB);
 });
 
 test('pack sem files: tamanho e nome do episódio pela lista do TorBox, sem fileIdx', async () => {
@@ -230,7 +241,8 @@ test('nome repetido em pastas diferentes: vale o caminho; arquivo que não apare
   const chosen = indexed[0].files[byHash.get(hash).fileIdx].path;
   const expected = torbox.items[hash].files.find((f) => f.name === chosen).size;
   assert.equal(byHash.get(hash).behaviorHints.videoSize, expected);
-  assert.equal(byHash.get(missing).behaviorHints.videoSize, 8 * GB);
+  assert.equal(byHash.get(missing).behaviorHints.videoSize, undefined);
+  assert.equal(byHash.get(missing).behaviorHints.folderSize, 8 * GB);
   assert.equal(byHash.get(missing).fileIdx, 0);
   assert.notEqual(cacheControl(response, 'series', id), 'no-store', 'a lista veio: nada mais a esperar');
 });
@@ -245,7 +257,8 @@ test('list_files lento: a resposta sai na espera própria da lista, sem ficar gu
   const first = await ask('series', id, withTorbox());
   assert.ok(Date.now() - started < 450, `levou ${Date.now() - started}ms`);
   assert.equal(only(first).behaviorHints.cached, true, 'o selo não espera a lista');
-  assert.equal(only(first).behaviorHints.videoSize, 8 * GB);
+  assert.equal(only(first).behaviorHints.videoSize, undefined);
+  assert.equal(only(first).behaviorHints.folderSize, 8 * GB);
   assert.equal(cacheControl(first, 'series', id), 'no-store');
 
   await sleep(500);
@@ -279,7 +292,8 @@ for (const [name, beforeLists] of [
     torbox.beforeLists = beforeLists;
     const id = `${SHOW}:1:2`;
     const response = await ask('series', id, withTorbox());
-    assert.equal(only(response).behaviorHints.videoSize, 8 * GB);
+    assert.equal(only(response).behaviorHints.videoSize, undefined);
+    assert.equal(only(response).behaviorHints.folderSize, 8 * GB);
     assert.notEqual(cacheControl(response, 'series', id), 'no-store');
 
     await ask('series', `${SHOW}:1:3`, withTorbox());
@@ -325,7 +339,8 @@ test('Real-Debrid: pack em cache fica com o total, sem chamada nova', async (t) 
   t.mock.method(RealDebridService, 'checkCachedInfoHashes', async () => new Set([hash]));
   const id = `${SHOW}:1:2`;
   const response = await ask('series', id, { debridProvider: 'realdebrid', realdebridToken: token() });
-  assert.equal(only(response).behaviorHints.videoSize, 8 * GB);
+  assert.equal(only(response).behaviorHints.videoSize, undefined);
+  assert.equal(only(response).behaviorHints.folderSize, 8 * GB);
   assert.notEqual(cacheControl(response, 'series', id), 'no-store');
   assert.deepEqual(torbox.listCalls, []);
 });

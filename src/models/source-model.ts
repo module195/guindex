@@ -50,6 +50,18 @@ export interface SourceStream {
   size?: number;
   seeders?: number;
   quality?: string;
+  /** Gravação de cinema (CAM, TS): a resolução do nome não vale para a imagem */
+  cam?: boolean;
+  /** Vídeo 3D (HSBS, HOU): numa TV comum aparecem duas imagens */
+  is3d?: boolean;
+  /** Legendado e sem áudio em português, pelo nome do release ou da página */
+  subtitled?: boolean;
+  /** O nome não garante o episódio pedido ("Dragon Ball Z - Saga de Freeza") */
+  uncertainEpisode?: boolean;
+  /** O torrent é de um episódio só: o próximo episódio está em outro */
+  singleEpisode?: boolean;
+  /** O tamanho é o do pack inteiro, não o do episódio */
+  packSize?: boolean;
   releaseGroup?: string;
   context?: StreamContext;
   similarity?: number;

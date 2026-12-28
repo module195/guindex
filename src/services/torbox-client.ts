@@ -6,6 +6,7 @@
 import { getGlobalDispatcher, interceptors, request, type Dispatcher } from 'undici';
 import { timeStep } from './playback-timing.js';
 import { debridApiToken } from './access-key.js';
+import { DebridAuthError } from '../models/debrid-model.js';
 
 /**
  * undici 7 tirou `maxRedirections` do request(); o redirect agora é um interceptor.
@@ -14,6 +15,13 @@ import { debridApiToken } from './access-key.js';
  */
 const redirectDispatcher = (maxRedirections: number): Dispatcher =>
   getGlobalDispatcher().compose(interceptors.redirect({ maxRedirections }));
+
+/** Token recusado: 401 com BAD_TOKEN, ou 403 com AUTH_ERROR. O 403 de plano sem o recurso fica de fora. */
+function torboxError(prefix: string, statusCode: number, body: string): Error {
+  const message = `${prefix} failed: ${statusCode} ${body}`;
+  const refused = statusCode === 401 || /"error"\s*:\s*"(?:BAD_TOKEN|AUTH_ERROR|NO_AUTH)"/.test(body);
+  return refused ? new DebridAuthError(message) : new Error(message);
+}
 
 export type TorboxDownloadState =
   | 'downloading'
@@ -119,7 +127,7 @@ export class TorboxClient {
     const bodyText = await res.body.text();
 
     if (res.statusCode >= 400) {
-      throw new Error(`TorBox GET ${path} failed: ${res.statusCode} ${bodyText}`);
+      throw torboxError(`TorBox GET ${path}`, res.statusCode, bodyText);
     }
 
     const parsed = (bodyText ? JSON.parse(bodyText) : {}) as ApiResponse<T>;
@@ -149,7 +157,7 @@ export class TorboxClient {
 
     const bodyText = await res.body.text();
     if (res.statusCode >= 400) {
-      throw new Error(`TorBox POST ${path} failed: ${res.statusCode} ${bodyText}`);
+      throw torboxError(`TorBox POST ${path}`, res.statusCode, bodyText);
     }
 
     const parsed = (bodyText ? JSON.parse(bodyText) : {}) as ApiResponse<T>;

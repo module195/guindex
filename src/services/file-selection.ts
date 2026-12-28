@@ -8,6 +8,7 @@
 
 import type { StreamContext } from '../models/source-model.js';
 import { episodesInName } from '../utils/episode-chain.js';
+import { isOtherSequel } from './title-match.js';
 
 export type FileSelectionContext = StreamContext;
 
@@ -55,6 +56,19 @@ function normalizePath(value: string): string {
     .toLowerCase();
 }
 
+function fileNameOf(path: string): string {
+  return path.replace(/^.*[\\/]/, '');
+}
+
+/**
+ * O ano do nome do arquivo vale mais que o da pasta: em "Halloween.1978-2022/" a pasta
+ * dá o ponto do ano a todos os filmes, e tocava o maior deles.
+ */
+function mentionsYear(path: string, year: number): boolean {
+  const own = fileNameOf(path).match(/(?<!\d)(?:19|20)\d\d(?!\d)/g);
+  return own ? own.includes(String(year)) : path.includes(String(year));
+}
+
 /** Pontua um arquivo contra o pedido (temporada, episódio, título, ano, idioma). */
 export function scoreFile(file: SelectableFile, context: FileSelectionContext): number {
   const rawPath = file.path;
@@ -65,7 +79,7 @@ export function scoreFile(file: SelectableFile, context: FileSelectionContext): 
 
   if (isJunkFile(rawPath, file.bytes)) score -= 50;
 
-  if (context.year && normalizedPath.includes(String(context.year))) score += 4;
+  if (context.year && mentionsYear(rawPath, context.year)) score += 4;
 
   if (context.title) {
     const normalizedTitle = normalizePath(context.title);
@@ -81,6 +95,9 @@ export function scoreFile(file: SelectableFile, context: FileSelectionContext): 
   if (context.episode !== undefined) {
     score += scoreEpisode(rawPath, normalizedPath, context);
   }
+
+  // Coletânea: "Matrix 2 Reloaded.mkv" não serve no pedido de "Matrix"
+  if (context.type === 'movie' && context.title && isOtherSequel(fileNameOf(rawPath), [context.title])) score -= 12;
 
   if (context.type === 'movie' && EPISODIC_REGEX.test(rawPath)) score -= 20;
 
@@ -130,7 +147,7 @@ export function selectBestFile<T>(
  * caminho inteiro conta.
  */
 function scoreEpisode(rawPath: string, normalizedPath: string, context: FileSelectionContext): number {
-  const fileName = rawPath.replace(/^.*[\\/]/, '');
+  const fileName = fileNameOf(rawPath);
   if (fileName && fileName !== rawPath) {
     const own = scoreEpisodeMatch(fileName, normalizePath(fileName), context);
     if (own !== 0 || episodesInName(fileName).size > 0) return own;

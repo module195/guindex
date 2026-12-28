@@ -112,6 +112,34 @@ const LANGUAGE_DISPLAY_ALIASES: Record<string, string> = {
   uk: 'Ukrainian'
 };
 
+/** Nomes em português para a linha de áudio do stream. */
+const LANGUAGE_PT_NAMES: Record<string, string> = {
+  Portuguese: 'português',
+  English: 'inglês',
+  Spanish: 'espanhol',
+  French: 'francês',
+  Italian: 'italiano',
+  German: 'alemão',
+  Japanese: 'japonês',
+  Korean: 'coreano',
+  Chinese: 'chinês',
+  Cantonese: 'cantonês',
+  Russian: 'russo',
+  Hindi: 'hindi',
+  Arabic: 'árabe',
+  Turkish: 'turco',
+  Polish: 'polonês',
+  Dutch: 'holandês',
+  Swedish: 'sueco',
+  Norwegian: 'norueguês',
+  Danish: 'dinamarquês',
+  Finnish: 'finlandês',
+  Czech: 'tcheco',
+  Hungarian: 'húngaro',
+  Ukrainian: 'ucraniano',
+  Thai: 'tailandês',
+};
+
 interface StreamMetadataOptions {
   fallbackMagnet?: string;
   forceNotWebReady?: boolean;
@@ -160,14 +188,22 @@ export class StreamService {
     const labelPrefix = viaDebrid ? `[${readyLabel}]` : '';
     
     let displayName: string;
+    // CAM e 3D no nome: com só "1080p", eles pareciam um WEB-DL comum
+    const camWarning = sourceStream.quality === 'CAM' ? ' ⚠️' : ' ⚠️ CAM';
+    const warning = (sourceStream.cam ? camWarning : '') + (sourceStream.is3d ? ' 3D' : '');
     if (debridProvider === 'torbox' || sourceStream.direct) {
-      displayName = `${labelPrefix}${flagString} ${StreamService.buildTorboxName(sourceStream, displayTitle)}`.trim();
+      displayName = `${labelPrefix}${flagString} ${StreamService.buildTorboxName(sourceStream, displayTitle)}${warning}`.trim();
     } else {
       const qualityStr = sourceStream.quality || 'Unknown';
-      displayName = `${labelPrefix ? `${labelPrefix} ` : ''}${providerName}${flagString}\n${qualityStr}`;
+      displayName = `${labelPrefix ? `${labelPrefix} ` : ''}${providerName}${flagString}\n${qualityStr}${warning}`;
     }
 
-    const richInfo: string[] = [];
+    const richInfo: string[] = [StreamService.describeAudio(sourceStream, normalizedLanguages)];
+    const wait = StreamService.describeWait(sourceStream, viaDebrid, debridProvider, isReady);
+    if (wait) richInfo.push(wait);
+    if (sourceStream.cam) richInfo.push('⚠️ Gravado no cinema: imagem e som ruins');
+    if (sourceStream.is3d) richInfo.push('👓 Vídeo 3D: numa TV comum aparecem duas imagens');
+    if (sourceStream.uncertainEpisode) richInfo.push('❔ Confira o nome: pode não ter este episódio');
     if (sourceStream.inLibrary) {
       richInfo.push('🗃️ Já está na sua TorBox');
     }
@@ -175,8 +211,8 @@ export class StreamService {
       richInfo.push(`📌 ${sourceStream.contextString}`);
     }
     const mediaInfo: string[] = [];
-    if (sourceStream.videoQuality) mediaInfo.push(`📺 Vídeo: ${sourceStream.videoQuality}`);
-    if (sourceStream.audioQuality) mediaInfo.push(`🎧 Áudio: ${sourceStream.audioQuality}`);
+    if (sourceStream.videoQuality) mediaInfo.push(`📺 Vídeo: ${StreamService.ratingOutOfTen(sourceStream.videoQuality)}`);
+    if (sourceStream.audioQuality) mediaInfo.push(`🎧 Áudio: ${StreamService.ratingOutOfTen(sourceStream.audioQuality)}`);
     if (mediaInfo.length > 0) richInfo.push(mediaInfo.join(' | '));
     
     if (sourceStream.genres && sourceStream.genres.length > 0) {
@@ -197,9 +233,7 @@ export class StreamService {
       url
     };
 
-    if (richInfo.length > 0) {
-      metadata.title = `${formattedTitle}\n\n${richInfo.join('\n')}`;
-    }
+    metadata.title = `${formattedTitle}\n\n${richInfo.join('\n')}`;
 
     const infoHash = streamInfoHash(sourceStream);
     // Também no link de resolve do debrid: o AIOStreams deduplica por hash:fileIdx e o
@@ -210,8 +244,12 @@ export class StreamService {
       // adiciona o magnet no debrid sem trackers
       metadata.sources = StreamService.buildSources(sourceStream, infoHash);
     }
-    if (sourceStream.size != undefined) {
-      metadata.size = sourceStream.size;
+    // Pack sem o tamanho do episódio: o total vai como tamanho da pasta. Como tamanho do
+    // vídeo, um episódio aparecia com 20 GB, e os filtros do AIOStreams o tiravam.
+    const videoSize = sourceStream.packSize ? undefined : sourceStream.size;
+    const folderSize = sourceStream.folderSize ?? (sourceStream.packSize ? sourceStream.size : undefined);
+    if (videoSize != undefined) {
+      metadata.size = videoSize;
     }
     if (sourceStream.seeders != undefined) {
       metadata.seeders = sourceStream.seeders;
@@ -228,8 +266,8 @@ export class StreamService {
 
     const behaviorHints: StremioStreamBehaviorHints = {};
     const shouldForceNotWebReady = options?.forceNotWebReady ?? true;
-    if (sourceStream.size != undefined) {
-      behaviorHints.videoSize = sourceStream.size;
+    if (videoSize != undefined) {
+      behaviorHints.videoSize = videoSize;
     }
 
     if (sourceStream.direct) {
@@ -279,8 +317,8 @@ export class StreamService {
       behaviorHints.folderName = sourceStream.folderName;
       metadata.folderName = sourceStream.folderName;
     }
-    if (sourceStream.folderSize != undefined) {
-      behaviorHints.folderSize = sourceStream.folderSize;
+    if (folderSize != undefined) {
+      behaviorHints.folderSize = folderSize;
     }
     // Sem token a URL é o magnet (P2P): não há serviço de debrid para anunciar.
     if (viaDebrid) {
@@ -300,6 +338,53 @@ export class StreamService {
 
     metadata.behaviorHints = behaviorHints;
     return metadata;
+  }
+
+  /**
+   * Primeira linha da lista quando o debrid recusa o token. Sem ela, a pessoa via a
+   * lista normal e só descobria no play, sem saber o motivo.
+   */
+  static refusedTokenNotice(base: string, provider: DebridProvider, token: string): StremioStream {
+    const service = provider === 'torbox' ? 'TorBox' : 'Real-Debrid';
+    return {
+      name: '⚠️ GuIndex',
+      title: `O ${service} recusou o seu token\nEle está errado ou venceu. Toque aqui para trocar e instale o addon de novo.`,
+      externalUrl: `${base}/${provider}/${encodeURIComponent(token)}/configure`
+    };
+  }
+
+  /**
+   * O áudio em palavras: a bandeira sozinha não diz se é dublado, legendado ou se a
+   * fonte não informou. Sem bandeira aqui, para o AIOStreams não contar o idioma em dobro.
+   */
+  private static describeAudio(stream: SourceStream, languages: string[]): string {
+    const names = languages.map((language) => LANGUAGE_PT_NAMES[language] ?? language);
+    if (languages.includes('Portuguese')) {
+      const others = names.filter((name) => name !== LANGUAGE_PT_NAMES.Portuguese);
+      return others.length > 0 ? `🔊 Dublado em português + ${others.join(', ')}` : '🔊 Áudio em português';
+    }
+    const subtitles = stream.subtitled ? ', legendado' : ', sem áudio em português';
+    if (names.length > 0) return `🔊 Áudio: ${names.join(', ')}${subtitles}`;
+    return stream.subtitled ? '🔊 Legendado' : '🔊 Idioma não informado pela fonte';
+  }
+
+  /** O que acontece ao tocar, em palavras: os selos TB+, TB⏳ e RD não dizem. */
+  private static describeWait(
+    stream: SourceStream,
+    viaDebrid: boolean,
+    provider: DebridProvider,
+    isReady: boolean,
+  ): string | undefined {
+    if (stream.direct || (viaDebrid && isReady)) return '▶️ Toca na hora';
+    if (!viaDebrid) return undefined;
+    return provider === 'torbox'
+      ? '⏳ Ainda não está no TorBox: toque para baixar e volte em alguns minutos'
+      : 'ℹ️ Pode precisar baixar no Real-Debrid antes de tocar';
+  }
+
+  /** A nota do site vem solta ("10"), e parecia um dado técnico do vídeo. */
+  private static ratingOutOfTen(value: string): string {
+    return /^\d{1,2}(?:[.,]\d)?$/.test(value) ? `nota ${value} de 10` : value;
   }
 
   private static buildLanguageTag(languages?: string[]): string | undefined {
@@ -496,6 +581,8 @@ export class StreamService {
    * Um grupo por torrent e debrid. Sem o nome do site: dois sites listam o mesmo hash, o
    * rótulo alterna entre pedidos e o Stremio não seguiria no pack no próximo episódio.
    * O hash fica no fim, onde pickInfoHash (stremio-addon-provider.ts) o procura.
+   * Torrent de um episódio só não tem o próximo: o grupo dele é o tipo do release
+   * (qualidade, idioma e grupo), que o lançamento do episódio seguinte repete.
    */
   private static buildBingeGroup(stream: SourceStream, provider: DebridProvider): string | undefined {
     if (stream.direct) {
@@ -503,7 +590,13 @@ export class StreamService {
       return `guindex|direct|${stream.source ?? ''}|${stream.quality ?? ''}`;
     }
     const hash = stream.infoHash?.trim();
-    return hash ? `guindex|${provider}|${hash.toLowerCase()}` : undefined;
+    if (!hash) return undefined;
+    if (stream.singleEpisode) {
+      const audio = stream.languages?.includes('Portuguese') ? 'pt' : 'original';
+      const group = StreamService.pickReleaseGroup(stream.rawFileName?.replace(/\[[^\]]*\]$/, ''))?.toLowerCase() ?? '';
+      return ['guindex', provider, 'episodio', stream.quality ?? '', audio, stream.cam ? 'cam' : '', group].join('|');
+    }
+    return `guindex|${provider}|${hash.toLowerCase()}`;
   }
 
   private static buildTorboxName(stream: SourceStream, fallbackTitle: string): string {

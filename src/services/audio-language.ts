@@ -161,6 +161,14 @@ export function detectReleaseLanguages(releaseName: string): string[] {
 const PT_AUDIO_MARKER = /\b(pt ?br|brazilian|portuguese|portugues|dublado|dublada|dub|nacional|(dual|multi)( ?audio)?)\b/;
 const SUBTITLE_MARKER = /\b(legendado|legendada|leg|subbed)\b/;
 const NATIONAL_MARKER = /\bnacional\b/;
+/**
+ * Grupos internacionais que publicam o áudio original. Num release deles sem marca de
+ * áudio em português, o "Português" do audio[] é da página (o DUAL do mesmo post).
+ */
+const INTERNATIONAL_GROUP = /[-[](yts|yify|rarbg|tgx|galaxyrg|eztv|ethel|flux|ntb|psa|evo|sparks|aoc|cmrg|ion10|ggez|nogrp|megusta|qxr|tigole|ghd|successfulcrab|rartv|kogi|stuttershit)\b|\bkorsub\b/i;
+/** Fansubs e batches de anime: a lista de códigos entre colchetes é de legendas, o áudio é japonês. */
+const SUBTITLE_LIST_MARKER = /\b(erai raws|subsplease|horriblesubs|multiple subtitles?)\b/;
+const DUBBED_MARKER = /\b(dublado|dublada|dub|multi dub|dual|multi ?audio)\b/;
 // Códigos que o torrent-indexer anexa ao título (AppendAudioTags, schema/audio.go): "Nome (brazilian, eng)".
 const AUDIO_SUFFIX_CODES = new Set([
   'brazilian', 'eng', 'spa', 'fra', 'deu', 'ita', 'jpn', 'kor', 'chi', 'yue', 'rus', 'swe', 'srb', 'ukr',
@@ -196,6 +204,10 @@ export function reconcileAudioWithRelease(languages: string[], releaseName: stri
     return languages;
   }
 
+  if (SUBTITLE_LIST_MARKER.test(text) && !DUBBED_MARKER.test(text)) {
+    return ['Japanese'];
+  }
+
   const named = detectReleaseLanguages(text).filter((language) => language !== 'Portuguese');
   if (NATIONAL_MARKER.test(text) && named.length === 0) {
     return ['Portuguese'];
@@ -203,7 +215,7 @@ export function reconcileAudioWithRelease(languages: string[], releaseName: stri
   if (PT_AUDIO_MARKER.test(text) || !languages.includes('Portuguese')) {
     return languages;
   }
-  if (!SUBTITLE_MARKER.test(text) && named.length === 0) {
+  if (!SUBTITLE_MARKER.test(text) && named.length === 0 && !INTERNATIONAL_GROUP.test(releaseName)) {
     return languages;
   }
 
@@ -212,6 +224,11 @@ export function reconcileAudioWithRelease(languages: string[], releaseName: stri
     return withoutPt;
   }
   return named.length > 0 ? named : ['English'];
+}
+
+/** Algum dos nomes (release ou página) diz que é legendado. */
+export function isSubtitledRelease(names: Array<string | undefined>): boolean {
+  return names.some((name) => name !== undefined && SUBTITLE_MARKER.test(tokenize(stripAudioSuffix(name))));
 }
 
 /** Idiomas de campos estruturados como o audio[] do torrent-indexer; valores desconhecidos são ignorados. */

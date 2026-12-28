@@ -56,6 +56,8 @@ const { TorrentIndexerProvider } = await import('../dist/services/torrent-indexe
 const { TorrentParser } = await import('../dist/services/torrent-parser.js');
 const { StreamController } = await import('../dist/controllers/stream-controller.js');
 const { TorboxService } = await import('../dist/services/torbox-service.js');
+// Sem isto, o token falso iria ao TorBox de verdade e voltaria recusado
+TorboxService.accountLibrary = async () => [];
 
 after(() => {
   server.closeAllConnections();
