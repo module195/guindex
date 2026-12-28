@@ -62,6 +62,17 @@ test('temporada: com duas no título, vale a do nome do magnet', () => {
   assert.equal(relevant(series(['Os Simpsons'], 24, 1), title, page), false);
 });
 
+test('o número do título não é episódio', () => {
+  const page = { imdb: IMDB, original_title: '24 Horas 1ª a 8ª Temporada Torrent Download', details: 'https://site.example/24-horas-1a-a-8a-temporada-torrent/' };
+  const show = (season, episode) => series(['24 Horas', '24'], season, episode);
+  assert.equal(relevant(show(1, 1), '24.S01-S07+Redention.DUAL.EN.BR', page), true);
+  assert.equal(relevant(show(8, 1), '24.S01-S07+Redention.DUAL.EN.BR', page), false);
+  assert.equal(relevant(show(1, 1), '24 S01E05 720p', page), false);
+  assert.equal(relevant(show(1, 1), '24 Horas S01E01 720p'), true);
+  const film = { original_title: '24 Horas para o Natal Torrent – WEB-DL 1080p Dual Áudio', magnet_link: dn('24 Horas para o Natal 2018 1080p WEB-DL DUAL') };
+  assert.equal(relevant(show(1, 1), '24 Horas para o Natal 2018 1080p WEB-DL DUAL', film), false, 'filme');
+});
+
 test('faixa com espaços e especial numerado não servem a outro episódio', () => {
   const kaisen = (episode) => series(['Jujutsu Kaisen'], 2, episode);
   const range = 'Jujutsu Kaisen S02 E 20 23 [1080p][Multi Sub][DUAL]';
