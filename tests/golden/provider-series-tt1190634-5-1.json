@@ -1,9 +1,9 @@
 [
   {
     "name": "GuIndex\n1080p",
-    "title": "The.Boys.S05E01-02.1080p.WEB-DL.DUAL.5.1 (2026)\nSeeders: 1 | [Bludv]\n🇧🇷 / 🇺🇸",
+    "title": "The.Boys.S05E01-02.1080p.WEB-DL.DUAL.5.1 (2026)\nSeeders: 1 | [BluDV]\n🇧🇷 / 🇺🇸",
     "fileName": "The.Boys.S05E01-02.1080p.WEB-DL.DUAL.5.1 (2026)",
-    "source": "Bludv",
+    "source": "BluDV",
     "indexer": "torrentfilmeshds",
     "indexerLabel": "Torrent Filmes HDs",
     "magnet": "magnet:?xt=urn:btih:2f0d75179c730a14ca2c9739c2df337629b9cfa9&dn=The.Boys.S05E01-02.1080p.WEB-DL.DUAL.5.1&tr=udp%3a%2f%2ftracker.openbittorrent.com%3a80%2fannounce&tr=udp%3a%2f%2ftracker.opentrackr.org%3a1337%2fannounce&tr=udp%3A%2F%2Fp4p.arenabg.com%3A1337%2Fannounce&tr=udp%3A%2F%2Fretracker.hotplug.ru%3A2710%2Fannounce&tr=http%3A%2F%2Ftracker.bt4g.com%3A2095%2Fannounce&tr=http%3A%2F%2Fbt.okmp3.ru%3A2710%2Fannounce&tr=udp%3A%2F%2Ftracker.torrent.eu.org%3A451%2Fannounce&tr=http%3A%2F%2Ftracker.mywaifu.best%3A6969%2Fannounce&tr=udp%3A%2F%2Fttk2.nbaonlineservice.com%3A6969%2Fannounce&tr=http%3A%2F%2Ftracker.privateseedbox.xyz%3A2710%2Fannounce&tr=udp%3A%2F%2Fevan.im%3A6969%2Fannounce",
@@ -13,6 +13,10 @@
     "languages": [
       "Portuguese",
       "English"
+    ],
+    "coveredEpisodes": [
+      1,
+      2
     ],
     "infoHash": "2f0d75179c730a14ca2c9739c2df337629b9cfa9",
     "trackers": [

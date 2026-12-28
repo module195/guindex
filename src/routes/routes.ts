@@ -9,8 +9,8 @@ import path from 'path';
 import { ConfigController } from '../controllers/config-controller.js';
 import { StreamController, type SearchOrigin } from '../controllers/stream-controller.js';
 import { ConfigService } from '../services/config-service.js';
-import { DebridAuthError, DebridBlockedError } from '../models/debrid-model.js';
-import { debridBackend } from '../services/debrid.js';
+import { DEFAULT_DEBRID_PROVIDER, DebridAuthError, DebridBlockedError } from '../models/debrid-model.js';
+import { debridBackend, tokensFor } from '../services/debrid.js';
 import { StreamService } from '../services/stream-service.js';
 import { publicClientIp } from '../services/client-ip.js';
 import { addonAccessKey, isAccessKey, isPrivateMode, requestCarriesAccessKey } from '../services/access-key.js';
@@ -100,7 +100,9 @@ export function setupRoutes() {
     // Só no formato /torbox/TOKEN/: o Stremio pede catalog/meta relativos a esse caminho
     const withLibrary = !!(req.params as { provider?: string }).provider &&
       selection.provider === 'torbox' && !!selection.torboxToken;
-    sendManifest(reply, !!selection.token, withLibrary);
+    // A URL de exemplo da página, com a palavra TOKEN: o Stremio abre a configuração em vez de instalar
+    const placeholder = (req.params as { token?: string }).token === 'TOKEN';
+    sendManifest(reply, !!selection.token && !placeholder, withLibrary);
   };
   fastify.all('/manifest.json', manifestRoute);
   fastify.all('/:token/manifest.json', manifestRoute);
@@ -195,6 +197,7 @@ export function setupRoutes() {
   // instalado: a página vem com o provedor e o token dele, para trocar o token.
   const sendInstalledConfig = (req: FastifyRequest, reply: FastifyReply) => {
     const selection = debridSelectionFor(req, req.params as { provider?: string; token?: string });
+    const provider = selection.provider ?? DEFAULT_DEBRID_PROVIDER;
     return reply
       .header('cache-control', 'no-store')
       .type('text/html')
@@ -202,8 +205,9 @@ export function setupRoutes() {
         configController.generateConfigHTML(
           {
             debridProvider: selection.provider,
-            realdebridToken: selection.realdebridToken,
-            torboxToken: selection.torboxToken
+            // Só no campo do provedor dele: o outro saía preenchido com o token errado
+            ...(selection.token ? tokensFor(provider, selection.token) : {}),
+            tokenRefused: selection.token !== undefined && debridBackend(provider).isTokenRefused(selection.token)
           },
           true,
           ConfigService.requestOrigin(req.headers, req.protocol)
@@ -251,7 +255,10 @@ export function setupRoutes() {
               ...result.streams
             ]
           }
-        : result;
+        : // O AIOStreams mostraria o aviso como se fosse um stream
+          result.streams.length === 0 && !/aiostreams/i.test(req.headers['user-agent'] ?? '')
+          ? { streams: streamController.emptyNotices(result, { type, id, extra }) }
+          : result;
       reply
         .header('cache-control', StreamController.cacheControlFor(result, { type, id }))
         .header('x-guindex-search', StreamController.searchSummary(result, origin, { type, id }))

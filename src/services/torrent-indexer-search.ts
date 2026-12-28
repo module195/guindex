@@ -214,6 +214,7 @@ export class IndexerSearch {
     queries: string[],
     budgetMs: number,
     context?: MatchContext,
+    onFollowup?: MultiFollowupListener,
   ): Promise<TorrentLike[]> {
     if (!IndexerSearch.ENABLE_FALLBACK_INDEXER_SEARCH || queries.length === 0) return [];
     this.health.noteCooledDownIndexers(queries);
@@ -227,7 +228,11 @@ export class IndexerSearch {
     const partial: TorrentLike[] = [];
     const search = this.fetchSearchResultsFromCandidates(queries, candidates, context, partial);
     const results = await awaitWithin(search, budgetMs, undefined);
-    if (results === undefined) noteIncompleteSearch('indexer');
+    if (results === undefined) {
+      noteIncompleteSearch('indexer');
+      // Os que faltam seguem: o que trouxerem entra na próxima abertura do título
+      onFollowup?.(search);
+    }
     return results ?? this.parser.rankTorrentsByQuery([...partial], queries[0] ?? '');
   }
 
@@ -320,7 +325,7 @@ export class IndexerSearch {
       await awaitWithin(Promise.all(extra), options.extraGraceMs ?? timeoutMs, undefined);
       const cut = done.filter((items) => items === undefined).length;
       if (cut > 0) {
-        noteIncompleteSearch('search');
+        noteIncompleteSearch('search_extra');
         logReq(options.context, `⏱️ [Fase 1] ${cut} de ${extra.length} queries extras do Meilisearch ficaram de fora (janela de ${options.extraGraceMs}ms)`);
       }
       rest = done.filter((items): items is TorrentLike[] => items !== undefined);

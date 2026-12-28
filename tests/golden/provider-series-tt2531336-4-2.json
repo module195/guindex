@@ -1,9 +1,9 @@
 [
   {
     "name": "GuIndex\n1080p",
-    "title": "Lupin S04 1080p x265 WEB-DL DUAL 5 1 (2026)\nSeeders: 0 | Size: 6.4 GB | [Redestorrents]\n🇧🇷 / 🇺🇸 / 🇫🇷",
-    "fileName": "Lupin S04 1080p x265 WEB-DL DUAL 5 1 (brazilian, eng, fra)/S04E02.mkv",
-    "source": "Redestorrents",
+    "title": "Lupin S04 1080p x265 WEB-DL DUAL 5 1 (2026)\nSeeders: 0 | Size: 6.4 GB | [Rede Torrent]\n🇧🇷 / 🇺🇸 / 🇫🇷",
+    "fileName": "Lupin S04 1080p x265 WEB-DL DUAL 5 1 (2026)",
+    "source": "Rede Torrent",
     "indexer": "bludv_ru",
     "indexerLabel": "BluDV",
     "magnet": "magnet:?xt=urn:btih:qkiwaem2ugk4rrjxf4zrkofsavtv5md4&tr=udp%3A%2F%2Ftracker.opentrackr.org%3A1337%2Fannounce&dn=BAIXARAPIDO.COM-.TEMPORADA-04.WEB-DL.1080P.MKV.5.1.-DUBLADO-DUAL-AUDIO-.Lupin.S04.1080p.x265.WEB-DL.DUAL.5.1&tr=udp%3A%2F%2Fp4p.arenabg.com%3A1337%2Fannounce&tr=udp%3A%2F%2Fretracker.hotplug.ru%3A2710%2Fannounce&tr=http%3A%2F%2Ftracker.bt4g.com%3A2095%2Fannounce&tr=http%3A%2F%2Fbt.okmp3.ru%3A2710%2Fannounce&tr=udp%3A%2F%2Ftracker.torrent.eu.org%3A451%2Fannounce&tr=http%3A%2F%2Ftracker.mywaifu.best%3A6969%2Fannounce&tr=udp%3A%2F%2Fttk2.nbaonlineservice.com%3A6969%2Fannounce&tr=http%3A%2F%2Ftracker.privateseedbox.xyz%3A2710%2Fannounce&tr=udp%3A%2F%2Fevan.im%3A6969%2Fannounce",
@@ -28,6 +28,7 @@
       "http://tracker.privateseedbox.xyz:2710/announce",
       "udp://evan.im:6969/announce"
     ],
+    "opensEpisode": true,
     "size": 6839735419,
     "quality": "1080p",
     "context": {
@@ -42,7 +43,7 @@
   {
     "name": "GuIndex\n1080p",
     "title": "Lupin.2026.S04.WEB-DL.1080p.x264.DUAL.5.1-STARCKFILMES\nSeeders: 37 | Size: 8.5 GB | [Starck Filmes]\n🇧🇷 / 🇺🇸",
-    "fileName": "Lupin.2026.S04.WEB-DL.1080p.x264.DUAL.5.1-STARCKFILMES/S04E02.mkv",
+    "fileName": "Lupin.2026.S04.WEB-DL.1080p.x264.DUAL.5.1-STARCKFILMES",
     "source": "Starck Filmes",
     "indexer": "rede_torrent",
     "indexerLabel": "Rede Torrent",
@@ -78,6 +79,7 @@
       "http://tracker.mywaifu.best:6969/announce",
       "http://tracker.privateseedbox.xyz:2710/announce"
     ],
+    "opensEpisode": true,
     "size": 9083855831,
     "seeders": 37,
     "quality": "1080p",
@@ -103,7 +105,6 @@
     "languages": [
       "Portuguese"
     ],
-    "singleEpisode": true,
     "filenameLanguageTag": "PT-BR",
     "infoHash": "8888888888888888888888888888888888888888",
     "size": 2254857830,
@@ -129,6 +130,11 @@
     "rawFileName": "x",
     "languages": [
       "Portuguese"
+    ],
+    "coveredEpisodes": [
+      1,
+      2,
+      3
     ],
     "filenameLanguageTag": "PT-BR",
     "infoHash": "9999999999999999999999999999999999999999",

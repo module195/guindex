@@ -112,6 +112,22 @@ const LANGUAGE_DISPLAY_ALIASES: Record<string, string> = {
   uk: 'Ukrainian'
 };
 
+/** Marcas de imagem do nome do release. "DV" só em maiúsculas: em minúsculas pode ser do título. */
+const FORMAT_MARKS: ReadonlyArray<readonly [RegExp, string]> = [
+  [/(?:^|[^A-Za-z0-9])(?:DV|DoVi|DOVI|[Dd]olby[ ._]?[Vv]ision)(?![A-Za-z0-9])/, 'Dolby Vision'],
+  [/(?:^|[^a-z0-9])hdr(?:10)?(?![a-z0-9]|\+)/i, 'HDR'],
+  [/(?:^|[^a-z0-9])hdr10(?:\+|plus)/i, 'HDR10+'],
+];
+const SOURCE_MARKS: ReadonlyArray<readonly [RegExp, string]> = [
+  [/(?:^|[^a-z])(?:bd)?remux(?![a-z])/i, 'BluRay sem compressão (REMUX)'],
+  [/(?:^|[^a-z])(?:blu[ ._-]?ray|bdrip|brrip)(?![a-z])/i, 'BluRay'],
+  [/(?:^|[^a-z])web[ ._-]?dl(?![a-z])/i, 'WEB-DL'],
+  [/(?:^|[^a-z])web[ ._-]?rip(?![a-z])/i, 'WEBRip'],
+  [/(?:^|[^a-z])hdtv(?![a-z])/i, 'HDTV'],
+  [/(?:^|[^a-z])dvd[ ._-]?rip(?![a-z])/i, 'DVDRip'],
+];
+const DVDSCR_REGEX = /(?:^|[^a-z])(?:dvd[ ._-]?scr|screener)(?![a-z])/i;
+
 /** Nomes em português para a linha de áudio do stream. */
 const LANGUAGE_PT_NAMES: Record<string, string> = {
   Portuguese: 'português',
@@ -194,14 +210,21 @@ export class StreamService {
     if (debridProvider === 'torbox' || sourceStream.direct) {
       displayName = `${labelPrefix}${flagString} ${StreamService.buildTorboxName(sourceStream, displayTitle)}${warning}`.trim();
     } else {
-      const qualityStr = sourceStream.quality || 'Unknown';
-      displayName = `${labelPrefix ? `${labelPrefix} ` : ''}${providerName}${flagString}\n${qualityStr}${warning}`;
+      const detail = [sourceStream.quality, sourceStream.source?.trim()].filter(Boolean).join(' · ');
+      displayName = `${labelPrefix ? `${labelPrefix} ` : ''}${providerName}${flagString}\n${detail || 'Resolução não informada'}${warning}`;
     }
 
     const richInfo: string[] = [StreamService.describeAudio(sourceStream, normalizedLanguages)];
+    const format = StreamService.describeFormat(sourceStream);
+    if (format) richInfo.push(format);
+    const episodes = StreamService.describeEpisodes(sourceStream);
+    if (episodes) richInfo.push(episodes);
     const wait = StreamService.describeWait(sourceStream, viaDebrid, debridProvider, isReady);
     if (wait) richInfo.push(wait);
     if (sourceStream.cam) richInfo.push('⚠️ Gravado no cinema: imagem e som ruins');
+    if (!sourceStream.cam && DVDSCR_REGEX.test(StreamService.releaseText(sourceStream))) {
+      richInfo.push('⚠️ Cópia de divulgação (DVDSCR): imagem inferior');
+    }
     if (sourceStream.is3d) richInfo.push('👓 Vídeo 3D: numa TV comum aparecem duas imagens');
     if (sourceStream.uncertainEpisode) richInfo.push('❔ Confira o nome: pode não ter este episódio');
     if (sourceStream.inLibrary) {
@@ -354,18 +377,66 @@ export class StreamService {
   }
 
   /**
+   * Linha que explica a lista vazia. Toca e reabre a própria página no Stremio
+   * (link stremio:///detail), que é o que a pessoa faria.
+   */
+  static emptyListNotice(type: string, id: string, reason: { unairedAt?: Date }): StremioStream {
+    const title = reason.unairedAt
+      ? `Este episódio ainda não estreou\nA estreia está marcada para ${reason.unairedAt.toLocaleDateString('pt-BR', { timeZone: 'UTC' })}.`
+      : 'Ainda procurando nos sites\nA busca não terminou a tempo. Feche e abra de novo em alguns segundos.';
+    return {
+      name: reason.unairedAt ? '🗓️ GuIndex' : '⏳ GuIndex',
+      title,
+      externalUrl: `stremio:///detail/${encodeURIComponent(type)}/${encodeURIComponent(id.split(':')[0] ?? id)}/${encodeURIComponent(id)}`
+    };
+  }
+
+  /**
    * O áudio em palavras: a bandeira sozinha não diz se é dublado, legendado ou se a
    * fonte não informou. Sem bandeira aqui, para o AIOStreams não contar o idioma em dobro.
    */
   private static describeAudio(stream: SourceStream, languages: string[]): string {
     const names = languages.map((language) => LANGUAGE_PT_NAMES[language] ?? language);
     if (languages.includes('Portuguese')) {
+      if (stream.originalPortuguese) return '🔊 Áudio original em português';
       const others = names.filter((name) => name !== LANGUAGE_PT_NAMES.Portuguese);
-      return others.length > 0 ? `🔊 Dublado em português + ${others.join(', ')}` : '🔊 Áudio em português';
+      if (others.length > 0) return `🔊 Dublado em português + ${others.join(', ')}`;
+      const release = StreamService.releaseText(stream);
+      if (/(?:^|[^a-z])(?:dual|multi)(?![a-z])/i.test(release)) return '🔊 Dublado em português + áudio original';
+      return /dublad[oa]/i.test(release) ? '🔊 Dublado em português' : '🔊 Áudio em português';
     }
     const subtitles = stream.subtitled ? ', legendado' : ', sem áudio em português';
     if (names.length > 0) return `🔊 Áudio: ${names.join(', ')}${subtitles}`;
-    return stream.subtitled ? '🔊 Legendado' : '🔊 Idioma não informado pela fonte';
+    return stream.subtitled ? '🔊 Áudio original, legendado' : '🔊 Idioma não informado pela fonte';
+  }
+
+  /** Nomes do release, sem o da página, para ler as marcas dele. */
+  private static releaseText(stream: SourceStream): string {
+    return [stream.folderName, stream.rawFileName, stream.fileName].filter(Boolean).join(' ');
+  }
+
+  /** HDR, Dolby Vision e a origem da imagem: no nome comprido do release ninguém acha. */
+  private static describeFormat(stream: SourceStream): string | undefined {
+    const text = StreamService.releaseText(stream);
+    const parts = FORMAT_MARKS.filter(([mark]) => mark.test(text)).map(([, label]) => label);
+    const source = SOURCE_MARKS.find(([mark]) => mark.test(text))?.[1];
+    if (source && !stream.cam) parts.push(source);
+    return parts.length > 0 ? `🎞️ ${parts.join(' · ')}` : undefined;
+  }
+
+  /** Torrent de vários episódios: quais ele traz, ou qual deles abre ao tocar. */
+  private static describeEpisodes(stream: SourceStream): string | undefined {
+    const covered = stream.coveredEpisodes;
+    if (covered && covered.length > 1) {
+      const first = covered[0]!;
+      const last = covered[covered.length - 1]!;
+      return covered.length === 2 && last === first + 1
+        ? `📦 Traz os episódios ${first} e ${last}`
+        : `📦 Traz os episódios ${first} a ${last}`;
+    }
+    const { season, episode } = stream.context ?? {};
+    if (!stream.opensEpisode || season === undefined || episode === undefined) return undefined;
+    return `📦 Pacote com vários episódios: ao tocar, abre o episódio ${episode} da temporada ${season}`;
   }
 
   /** O que acontece ao tocar, em palavras: os selos TB+, TB⏳ e RD não dizem. */
@@ -375,8 +446,9 @@ export class StreamService {
     provider: DebridProvider,
     isReady: boolean,
   ): string | undefined {
-    if (stream.direct || (viaDebrid && isReady)) return '▶️ Toca na hora';
-    if (!viaDebrid) return undefined;
+    if (stream.direct) return '▶️ Toca na hora, por link direto (não usa o seu debrid)';
+    if (viaDebrid && isReady) return '▶️ Toca na hora';
+    if (!viaDebrid) return '🌐 Sem debrid: baixa por P2P neste aparelho';
     return provider === 'torbox'
       ? '⏳ Ainda não está no TorBox: toque para baixar e volte em alguns minutos'
       : 'ℹ️ Pode precisar baixar no Real-Debrid antes de tocar';
@@ -535,22 +607,6 @@ export class StreamService {
     return cleaned || undefined;
   }
 
-  private static pickReleaseGroup(value?: string): string | undefined {
-    if (!value) return undefined;
-    const basename = value
-      .replace(/[/\\]+/g, '/')
-      .split('/')
-      .pop() ?? value;
-    const noExt = basename.replace(/\.[a-z0-9]{2,4}$/i, '');
-    const parts = noExt.split('-');
-    if (parts.length < 2) return undefined;
-    const candidate = parts[parts.length - 1]?.trim();
-    if (candidate && /^[A-Za-z0-9]{2,15}$/.test(candidate)) {
-      return candidate;
-    }
-    return undefined;
-  }
-
   private static pickIndexer(stream: SourceStream): string | undefined {
     if (stream.indexer && stream.indexer.trim()) {
       return stream.indexer.trim();
@@ -578,25 +634,20 @@ export class StreamService {
   }
 
   /**
-   * Um grupo por torrent e debrid. Sem o nome do site: dois sites listam o mesmo hash, o
-   * rótulo alterna entre pedidos e o Stremio não seguiria no pack no próximo episódio.
-   * O hash fica no fim, onde pickInfoHash (stremio-addon-provider.ts) o procura.
-   * Torrent de um episódio só não tem o próximo: o grupo dele é o tipo do release
-   * (qualidade, idioma e grupo), que o lançamento do episódio seguinte repete.
+   * O tipo do release: debrid, qualidade e idioma. No próximo episódio, o Stremio toca o
+   * primeiro da lista com o mesmo grupo, e a ordem põe na frente o melhor que toca na
+   * hora. Com o hash no grupo, a maratona parava na virada de temporada e na passagem de
+   * um pacote para episódios soltos, que são outros torrents.
    */
   private static buildBingeGroup(stream: SourceStream, provider: DebridProvider): string | undefined {
     if (stream.direct) {
       // Sem hash: um grupo por addon, servidor e qualidade
       return `guindex|direct|${stream.source ?? ''}|${stream.quality ?? ''}`;
     }
-    const hash = stream.infoHash?.trim();
-    if (!hash) return undefined;
-    if (stream.singleEpisode) {
-      const audio = stream.languages?.includes('Portuguese') ? 'pt' : 'original';
-      const group = StreamService.pickReleaseGroup(stream.rawFileName?.replace(/\[[^\]]*\]$/, ''))?.toLowerCase() ?? '';
-      return ['guindex', provider, 'episodio', stream.quality ?? '', audio, stream.cam ? 'cam' : '', group].join('|');
-    }
-    return `guindex|${provider}|${hash.toLowerCase()}`;
+    if (!stream.infoHash?.trim()) return undefined;
+    const audio = stream.languages?.includes('Portuguese') ? 'pt' : 'original';
+    const kind = stream.cam ? 'cam' : stream.is3d ? '3d' : stream.uncertainEpisode ? 'incerto' : 'normal';
+    return ['guindex', provider, stream.quality ?? '', audio, kind].join('|');
   }
 
   private static buildTorboxName(stream: SourceStream, fallbackTitle: string): string {

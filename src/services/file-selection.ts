@@ -69,6 +69,26 @@ function mentionsYear(path: string, year: number): boolean {
   return own ? own.includes(String(year)) : path.includes(String(year));
 }
 
+/**
+ * Todos os vídeos dizem temporada e episódio ("S02E03") e nenhum é o pedido. Um só nome
+ * sem código já deixa a dúvida. absoluteEpisode é o número corrido, comum em anime:
+ * "S01E26" pode ser o primeiro da temporada 2.
+ */
+export function filesLackEpisode(paths: string[], season: number, episode: number, absoluteEpisode?: number): boolean {
+  const names = paths
+    .filter((path) => isVideoFile(path) && !/\b(?:sample|trailer)\b/i.test(path))
+    .map((path) => fileNameOf(path).replace(/[._]/g, ' '));
+  if (names.length === 0) return false;
+  for (const name of names) {
+    const ownSeason = /\bS(\d{1,2})\s?E\d/i.exec(name);
+    const episodes = episodesInName(name);
+    if (!ownSeason || episodes.size === 0) return false;
+    if (Number(ownSeason[1]) === season && episodes.has(episode)) return false;
+    if (absoluteEpisode !== undefined && episodes.has(absoluteEpisode)) return false;
+  }
+  return true;
+}
+
 /** Pontua um arquivo contra o pedido (temporada, episódio, título, ano, idioma). */
 export function scoreFile(file: SelectableFile, context: FileSelectionContext): number {
   const rawPath = file.path;

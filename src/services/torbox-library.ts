@@ -7,10 +7,11 @@
  * `gdxlib:action:refresh` (ação que esquece a lista da conta).
  */
 
-import type { TorboxTorrent } from './torbox-client.js';
+import type { TorboxFile, TorboxTorrent } from './torbox-client.js';
 import { TorboxService } from './torbox-service.js';
 import { TorrentParser } from './torrent-parser.js';
 import { isVideoFile } from './file-selection.js';
+import { isCamRelease, isNameless } from './title-match.js';
 import { parseBoolean, parseNonNegativeInt, readEnv } from '../utils/env.js';
 import { buildResolveUrl } from '../utils/resolve-url.js';
 
@@ -174,10 +175,15 @@ function addedAt(item: TorboxTorrent): number {
   return Number.isFinite(time) ? time : 0;
 }
 
+/** O nome que aparece na grade, sem acento: ordenar pelo nome cru punha "WWW.SITE.COM Coringa" no W. */
+function sortTitle(item: TorboxTorrent): string {
+  return normalizeText(itemDisplayName(item));
+}
+
 function sortItems(items: TorboxTorrent[], genre?: string): TorboxTorrent[] {
   const sorted = [...items];
   if (genre === LibraryGenre.TITLE_ASC || genre === LibraryGenre.TITLE_DESC) {
-    sorted.sort((a, b) => releaseTitle(a.name ?? '').localeCompare(releaseTitle(b.name ?? '')));
+    sorted.sort((a, b) => sortTitle(a).localeCompare(sortTitle(b), 'pt-BR', { numeric: true }));
     if (genre === LibraryGenre.TITLE_DESC) sorted.reverse();
     return sorted;
   }
@@ -209,15 +215,33 @@ export function displayName(rawName: string): string {
   return title.length >= 2 ? title : rawName;
 }
 
-function toPreview(item: TorboxTorrent): MetaPreview {
+/**
+ * O nome do item ou, quando ele não diz que obra é ("2160P MP4", "EPISODIOS-01-E-02"), o do
+ * maior vídeo dele.
+ */
+function itemDisplayName(item: TorboxTorrent): string {
   const rawName = item.name ?? `Torrent ${item.id}`;
   const name = displayName(rawName);
+  if (!isNameless(name)) return name;
+  const largest = (item.files ?? [])
+    .filter((file) => isVideoFile(file.name ?? file.short_name ?? ''))
+    .reduce<TorboxFile | undefined>((best, file) => (!best || (file.size ?? 0) > (best.size ?? 0) ? file : best), undefined);
+  const fileName = (largest?.short_name ?? largest?.name ?? '').replace(/^.*[\\/]/, '');
+  const fromFile = fileName ? displayName(fileName) : '';
+  return fromFile && !isNameless(fromFile) ? fromFile : name;
+}
+
+function toPreview(item: TorboxTorrent): MetaPreview {
+  const rawName = item.name ?? `Torrent ${item.id}`;
+  const cam = isCamRelease([rawName, ...(item.files ?? []).map((file) => file.short_name ?? file.name)]);
+  const name = `${itemDisplayName(item)}${cam ? ' ⚠️ CAM' : ''}`;
   const parts: string[] = [];
   if (item.size) parts.push(`📦 ${parser.formatSize(item.size)}`);
   const date = formatDate(addedAt(item));
   if (date) parts.push(`📅 ${date}`);
   const quality = parser.inferQualityFromTitle(rawName);
   if (quality) parts.push(`🖥️ ${quality}`);
+  if (cam) parts.push('⚠️ Gravado no cinema: imagem e som ruins');
   if (name !== rawName) parts.push(`📄 ${rawName}`);
   return {
     id: `${LIBRARY_ID_PREFIX}${item.id}`,

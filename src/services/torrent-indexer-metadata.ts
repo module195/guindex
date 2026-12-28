@@ -13,6 +13,29 @@ import type { TorrentParser } from './torrent-parser.js';
 const CINEMETA_CACHE_MAX_ENTRIES = 2000;
 const LOCALIZED_TITLE_CACHE_MAX_ENTRIES = 5000;
 
+/**
+ * Id do episódio seguinte ("tt0944947:1:10" → "tt0944947:2:1"), pelo metadado já em
+ * memória. undefined no último episódio, ou quando o próximo ainda não estreou.
+ */
+export function nextEpisodeId(id: string): string | undefined {
+  const [imdbId, seasonText, episodeText] = id.split(':');
+  const season = Number(seasonText);
+  const episode = Number(episodeText);
+  if (!imdbId || !(season > 0) || !(episode > 0)) return undefined;
+  const videos = TitleMetadata.cinemetaCache.get(`series:${imdbId}`)?.data.videos;
+  if (!Array.isArray(videos)) return undefined;
+  const aired = (wantedSeason: number, wantedEpisode: number) =>
+    videos.some(
+      (video) =>
+        Number(video.season) === wantedSeason &&
+        Number(video.episode) === wantedEpisode &&
+        new Date(String(video.released ?? '')).getTime() <= Date.now(),
+    );
+  if (aired(season, episode + 1)) return `${imdbId}:${season}:${episode + 1}`;
+  const isLast = !videos.some((video) => Number(video.season) === season && Number(video.episode) > episode);
+  return isLast && aired(season + 1, 1) ? `${imdbId}:${season + 1}:1` : undefined;
+}
+
 /** Metadado do título: Cinemeta e títulos PT-BR do TMDB, com cache em memória. */
 export class TitleMetadata {
   /** In-memory Cinemeta cache (shared across instances) */

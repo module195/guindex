@@ -43,6 +43,28 @@
   var PROVIDER_LABELS = { torbox: 'TorBox', realdebrid: 'Real-Debrid' };
   // Os tokens reais têm 36 (TorBox) e 52 (Real-Debrid) caracteres
   var MIN_TOKEN_LENGTH = 16;
+  var MAX_TOKEN_LENGTH = 100;
+  var TOKEN_FORMATS = {
+    torbox: /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i,
+    realdebrid: /^[A-Z0-9]{52}$/
+  };
+
+  /** O provedor que usa este formato de token; vazio quando não dá para saber. */
+  function providerOfToken(token) {
+    if (TOKEN_FORMATS.torbox.test(token)) {
+      return 'torbox';
+    }
+    return TOKEN_FORMATS.realdebrid.test(token) ? 'realdebrid' : '';
+  }
+
+  /** Tira as aspas e a pontuação que vêm junto quando se copia de uma mensagem. */
+  function cleanToken(value) {
+    return value.trim().replace(/^["'“”‘’`<(]+|["'“”‘’`>).,;]+$/g, '');
+  }
+
+  function tokenRefused(els) {
+    return els.body.getAttribute('data-token-refused') === 'true';
+  }
 
   function currentInput(els) {
     return els.provEl.value === 'torbox' ? els.tbToken : els.rdToken;
@@ -77,17 +99,27 @@
   /** O que há de errado no token do provedor escolhido; vazio quando está bom. */
   function tokenProblem(els) {
     var input = currentInput(els);
-    var token = input.value.trim();
+    var token = cleanToken(input.value);
     var label = PROVIDER_LABELS[els.provEl.value];
     if (!token) {
       return 'Cole o token do ' + label + ' para continuar.';
     }
     // O que veio preenchido pelo servidor (no modo privado, a chave de acesso) já vale
     if (token === input.defaultValue) {
-      return '';
+      return tokenRefused(els) ? 'O ' + label + ' recusou este token: ele está errado ou venceu. Apague e cole o novo.' : '';
     }
-    if (/[\s/:?#]/.test(token)) {
-      return 'Isto não parece um token do ' + label + ': cole só o token, sem link nem espaços.';
+    if (input.defaultValue && token.length > input.defaultValue.length && token.indexOf(input.defaultValue) >= 0) {
+      return 'O token antigo ainda está no campo, junto com o novo. Apague tudo e cole só o novo.';
+    }
+    if (!/^[A-Za-z0-9_-]+$/.test(token)) {
+      return 'Isto não parece um token do ' + label + ': cole só o token, sem link, e-mail nem espaços.';
+    }
+    var owner = providerOfToken(token);
+    if (owner && owner !== els.provEl.value) {
+      return 'Este token parece ser do ' + PROVIDER_LABELS[owner] + '. Troque o provedor acima ou cole o token do ' + label + '.';
+    }
+    if (token.length > MAX_TOKEN_LENGTH || (owner === '' && els.provEl.value === 'realdebrid' && token.length > 60)) {
+      return 'O token está comprido demais: parecem dois colados. Apague tudo e cole de novo.';
     }
     if (token.length < MIN_TOKEN_LENGTH) {
       return 'O token está curto demais. Copie de novo, inteiro, da página do ' + label + '.';
@@ -122,7 +154,7 @@
     if (!els.provEl || !els.rdToken || !els.tbToken || tokenProblem(els)) {
       return null;
     }
-    return getBaseUrl(els) + '/' + els.provEl.value + '/' + encodeURIComponent(currentInput(els).value.trim());
+    return getBaseUrl(els) + '/' + els.provEl.value + '/' + encodeURIComponent(cleanToken(currentInput(els).value));
   }
 
   function buildInstallUrl() {
@@ -136,7 +168,30 @@
       return;
     }
 
-    els.aioUrl.textContent = getBaseUrl(els) + '/' + els.provEl.value + '/TOKEN/manifest.json';
+    var token = tokenProblem(els) ? 'TOKEN' : maskToken(cleanToken(currentInput(els).value));
+    els.aioUrl.textContent = getBaseUrl(els) + '/' + els.provEl.value + '/' + token + '/manifest.json';
+  }
+
+  /** O token colado no provedor errado vai junto na troca; o que já era do outro fica onde está. */
+  function onProviderChange() {
+    var els = getEls();
+    var target = currentInput(els);
+    var other = target === els.tbToken ? els.rdToken : els.tbToken;
+    var pasted = cleanToken(other.value);
+    applyProviderUi();
+    if (!pasted || pasted === other.defaultValue || target.value) {
+      return;
+    }
+    var label = PROVIDER_LABELS[els.provEl.value];
+    var otherLabel = PROVIDER_LABELS[other === els.tbToken ? 'torbox' : 'realdebrid'];
+    if (providerOfToken(pasted) === (other === els.tbToken ? 'torbox' : 'realdebrid')) {
+      showToast('O token do ' + otherLabel + ' continua guardado no campo dele. Cole aqui o do ' + label + '.');
+      return;
+    }
+    target.value = pasted;
+    other.value = other.defaultValue;
+    applyProviderUi();
+    showToast('Trouxe o token colado para o campo do ' + label + '.');
   }
 
   function applyProviderUi() {
@@ -178,12 +233,12 @@
 
     var provider = els.provEl.value;
     var providerLabel = PROVIDER_LABELS[provider];
-    var tokenValue = currentInput(els).value.trim();
+    var tokenValue = cleanToken(currentInput(els).value);
 
     setChip(els.providerChip, 'PROVEDOR', providerLabel);
     setChip(els.tokenChip, 'TOKEN', maskToken(tokenValue));
 
-    if (tokenValue) {
+    if (tokenValue && !tokenProblem(els)) {
       els.tokenChip.classList.add('ok');
     } else {
       els.tokenChip.classList.remove('ok');
@@ -207,6 +262,26 @@
     }
   }
 
+  /** Quem tinha o foco antes da janela; ele volta para lá quando ela fecha. */
+  var focusBeforeModal = null;
+
+  /** Com a janela aberta, o Tab gira dentro dela. */
+  function keepFocusInModal(e) {
+    var els = getEls();
+    if (e.key !== 'Tab' || !els.installModal || !els.installModal.classList.contains('show')) {
+      return;
+    }
+    var items = Array.prototype.filter.call(els.installModal.querySelectorAll('button, a[href]'), function (item) {
+      return item.offsetParent !== null;
+    });
+    var index = items.indexOf(document.activeElement);
+    var next = e.shiftKey ? index - 1 : index + 1;
+    if (index < 0 || next < 0 || next >= items.length) {
+      e.preventDefault();
+      items[e.shiftKey ? items.length - 1 : 0].focus();
+    }
+  }
+
   function openInstallModal() {
     var els = getEls();
     if (!els.installModal || !els.modalUrlEl || !els.installWebLink || !els.installQr || !els.provEl) {
@@ -226,6 +301,7 @@
     var drawn = drawQr(els.installQr, installPath() + '/configure');
     els.installQr.style.display = drawn ? 'block' : 'none';
 
+    focusBeforeModal = document.activeElement;
     els.installModal.classList.add('show');
     els.installModal.setAttribute('aria-hidden', 'false');
     els.openInStremioBtn.focus();
@@ -236,8 +312,14 @@
     if (!els.installModal) {
       return;
     }
+    if (!els.installModal.classList.contains('show')) {
+      return;
+    }
     els.installModal.classList.remove('show');
     els.installModal.setAttribute('aria-hidden', 'true');
+    if (focusBeforeModal) {
+      focusBeforeModal.focus();
+    }
   }
 
   function openInStremio() {
@@ -254,12 +336,19 @@
   /** Sem permissão de copiar (ou página em http), deixa o texto selecionado. */
   function copyText(text, element, message) {
     var selectInstead = function () {
+      // O texto na tela pode estar com o token escondido: seleciona o de verdade
+      element.textContent = text;
       var range = document.createRange();
       range.selectNodeContents(element);
       var selection = window.getSelection();
       selection.removeAllRanges();
       selection.addRange(range);
-      showToast('Não consegui copiar sozinho: a URL está selecionada, copie com Ctrl+C.');
+      if (document.execCommand && document.execCommand('copy')) {
+        showToast(message);
+        return;
+      }
+      var touch = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
+      showToast('Não consegui copiar sozinho: a URL está selecionada, ' + (touch ? 'segure o dedo nela e toque em Copiar.' : 'copie com Ctrl+C.'));
     };
     if (!navigator.clipboard) {
       selectInstead();
@@ -281,7 +370,7 @@
   function copyAioUrl() {
     var els = getEls();
     var ready = !tokenProblem(els);
-    copyText(ready ? buildInstallUrl() : els.aioUrl.textContent || '', els.aioUrl, ready ? 'URL copiada, com o seu token!' : 'URL copiada! Troque TOKEN pelo seu token.');
+    copyText(ready ? buildInstallUrl() : getBaseUrl(els) + '/' + els.provEl.value + '/TOKEN/manifest.json', els.aioUrl, ready ? 'URL copiada, com o seu token!' : 'URL copiada! Troque TOKEN pelo seu token.');
   }
 
   function init() {
@@ -292,11 +381,16 @@
 
     applyProviderUi();
 
-    els.provEl.addEventListener('change', applyProviderUi);
+    if (tokenRefused(els)) {
+      showTokenError(tokenProblem(els));
+    }
+
+    els.provEl.addEventListener('change', onProviderChange);
     [els.rdToken, els.tbToken].forEach(function (input) {
       input.addEventListener('input', function () {
         unpackPastedUrl(input);
         clearErrorIfFixed();
+        updateAioUrl();
         updateStatusChips();
       });
     });
@@ -320,6 +414,7 @@
     }
 
     document.addEventListener('keydown', function (e) {
+      keepFocusInModal(e);
       if (e.key === 'Escape') {
         closeInstallModal();
       }

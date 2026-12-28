@@ -1,8 +1,9 @@
 import type { DebridFile, DebridTorrentDetails } from '../models/debrid-model.js';
 import type { SourceStream, StreamContext } from '../models/source-model.js';
+import { BoundedMap } from '../utils/bounded-map.js';
 import { magnetInfoHash, normalizeBtih, streamInfoHash } from '../utils/btih.js';
 import { filenameLanguageTag, isSubtitledRelease } from './audio-language.js';
-import { MIN_VIDEO_BYTES, isVideoFile, selectBestFile } from './file-selection.js';
+import { MIN_VIDEO_BYTES, filesLackEpisode, isVideoFile, selectBestFile } from './file-selection.js';
 import type { TorboxTorrent } from './torbox-client.js';
 import { LIBRARY_INDEXER_LABEL } from './torbox-library.js';
 import { torboxFileList } from './torbox-service.js';
@@ -57,6 +58,29 @@ export function needsEpisodeSize(stream: SourceStream): boolean {
  * dado. O fileIdx fica como está: a ordem da lista do debrid não é garantida.
  */
 export function applyTorrentDetails(stream: SourceStream, details: DebridTorrentDetails): void {
+  fillTorrentSizes(stream, details);
+  if (!stream.quality) stream.quality = debridQuality(details);
+  const { season, episode } = stream.context ?? {};
+  if (season !== undefined && episode !== undefined && details.files) {
+    const paths = details.files.map((file) => file.path);
+    stream.lacksEpisode = filesLackEpisode(paths, season, episode, stream.absoluteEpisode);
+  }
+}
+
+/** A resolução que o nome do torrent, ou o do maior arquivo dele, diz no debrid. */
+function debridQuality(details: DebridTorrentDetails): string | undefined {
+  const largest = (details.files ?? []).reduce<DebridFile | undefined>(
+    (best, file) => (!best || (file.size ?? 0) > (best.size ?? 0) ? file : best),
+    undefined,
+  );
+  for (const name of [largest?.path, details.name]) {
+    const found = /(?<![a-z0-9])(2160p|1440p|1080p|720p|480p|4k)(?![a-z0-9])/i.exec(name ?? '');
+    if (found) return normalizeQuality(found[1]);
+  }
+  return undefined;
+}
+
+function fillTorrentSizes(stream: SourceStream, details: DebridTorrentDetails): void {
   const unsized = unsizedStreams.get(stream);
   if (!unsized) return;
   const { builder, fallbackTitle, context } = unsized;
@@ -117,10 +141,18 @@ export function accountTorrentToTorrentLike(item: TorboxTorrent): TorrentLike {
   };
 }
 
+/** Melhor cópia conhecida de cada torrent, por título pedido. */
+const MAX_KNOWN_COPIES = 3000;
+
+/** Campos que mudam com o tempo: valem os da resposta de agora, não os da cópia guardada. */
+const LIVE_FIELDS = ['seed_count', 'seeders', 'leech_count', 'leechers', 'similarity'];
+
 const describeFile = (file: DebridFile) => ({ path: file.path, bytes: file.size ?? 0 });
 
 /** Monta os SourceStream a partir dos torrents: filtro, dedup, tetos e metadados. */
 export class TorrentStreamBuilder {
+  private readonly knownCopies = new BoundedMap<string, { torrent: TorrentLike; score: number }>(MAX_KNOWN_COPIES);
+
   constructor(
     private readonly name: string,
     private readonly parser: TorrentParser,
@@ -140,7 +172,7 @@ export class TorrentStreamBuilder {
 
     for (const torrent of torrents) {
       if (!this.parser.isRelevantTorrent(torrent, context)) continue;
-      const stream = this.mapTorrentToStream(torrent, fallbackTitle, context);
+      const stream = this.mapTorrentToStream(this.bestCopy(torrent, context), fallbackTitle, context);
       if (!stream) continue;
 
       // Um hash, um stream: a cópia do índice pode vir com files[] (e fileIdx) e a
@@ -167,6 +199,41 @@ export class TorrentStreamBuilder {
     }
 
     return streams;
+  }
+
+  /**
+   * A cópia mais completa do mesmo torrent. Vários sites publicam o mesmo hash, e a
+   * resposta traz ora um, ora outro: entre duas aberturas a opção trocava de nome, de
+   * site e de idioma, e perdia a resolução.
+   */
+  private bestCopy(torrent: TorrentLike, context: MatchContext): TorrentLike {
+    const magnet = this.parser.extractMagnet(torrent);
+    const hash = magnetInfoHash(magnet);
+    if (!hash) return torrent;
+    const key = `${context.parsed.imdbId ?? ''}|${hash.toLowerCase()}`;
+    const known = this.knownCopies.get(key);
+    const score = this.copyScore(torrent, context);
+    if (!known || score > known.score) {
+      this.knownCopies.set(key, { torrent, score });
+      return torrent;
+    }
+    if (known.torrent === torrent || !this.parser.isRelevantTorrent(known.torrent, context)) return torrent;
+    const live = Object.fromEntries(
+      LIVE_FIELDS.map((field) => [field, (torrent as Record<string, unknown>)[field]]).filter(([, value]) => value !== undefined),
+    );
+    return { ...known.torrent, ...live };
+  }
+
+  /** O que a cópia traz de útil, em ordem: arquivos, tamanho, nome legível, resolução e idioma. */
+  private copyScore(torrent: TorrentLike, context: MatchContext): number {
+    const title = this.parser.ownNames(torrent)[0] ?? '';
+    return (
+      (this.parser.extractFilesFromTorrent(torrent).length > 0 ? 16 : 0) +
+      (this.hasTotalSize(torrent) ? 8 : 0) +
+      (title && !isNameless(title, context.targetTitles) ? 4 : 0) +
+      (this.parser.inferQualityFromTitle(title) ? 2 : 0) +
+      (this.parser.extractAudioLanguages(torrent, context.originalLanguage).length > 0 ? 1 : 0)
+    );
   }
 
   /**
@@ -248,13 +315,15 @@ export class TorrentStreamBuilder {
       return undefined;
     }
 
-    const rawTitle = this.parser.namedTitle(torrent, fallbackTitle) || fallbackTitle || `${this.name} Torrent`;
+    const rawTitle = this.parser.namedTitle(torrent, fallbackTitle, context.targetTitles) || fallbackTitle || `${this.name} Torrent`;
     const detailUrl = this.parser.extractDetailUrl(torrent);
 
-    const sourceLabel =
+    const siteName =
       this.parser.extractSourceDomain(torrent) ||
       this.parser.extractIndexerName(torrent) ||
       this.parser.titleize(this.name);
+    // Na tela, o mesmo site tem sempre a mesma grafia
+    const sourceLabel = this.catalog.siteLabel(torrent) || siteName;
 
     const selectedFile = this.selectBestTorrentFile(torrent, context);
     const selectedFileName = selectedFile?.path;
@@ -270,7 +339,7 @@ export class TorrentStreamBuilder {
       displayTitle = this.parser.cleanIndexerTitle(stripSiteIntro(basename, context.targetTitles));
     } else {
       displayTitle = this.parser.cleanIndexerTitle(
-        stripSiteIntro(this.parser.buildDisplayTitle(torrent, rawTitle), context.targetTitles),
+        stripSiteIntro(this.parser.buildDisplayTitle(torrent, rawTitle, context.targetTitles), context.targetTitles),
       );
     }
 
@@ -292,7 +361,8 @@ export class TorrentStreamBuilder {
       (torrent as Record<string, unknown>).quality ||
       (torrent as Record<string, unknown>).resolution ||
       this.parser.inferQualityFromTitle(displayTitle) ||
-      this.parser.inferQualityFromTitle(rawTitle);
+      this.parser.inferQualityFromTitle(rawTitle) ||
+      this.pageQuality(torrent);
     const quality = normalizeQuality(rawQuality);
     const releaseGroup =
       (torrent as Record<string, unknown>).releaseGroup ||
@@ -300,8 +370,8 @@ export class TorrentStreamBuilder {
       (torrent as Record<string, unknown>).uploader ||
       (torrent as Record<string, unknown>).source;
 
-    const audioLine = this.parser.formatAudioLine(torrent);
-    const languages = this.parser.extractAudioLanguages(torrent);
+    const audioLine = this.parser.formatAudioLine(torrent, context.originalLanguage);
+    const languages = this.parser.extractAudioLanguages(torrent, context.originalLanguage);
 
     const headline = displayTitle;
     const titleLines = [headline];
@@ -322,7 +392,8 @@ export class TorrentStreamBuilder {
 
   const rawIndexer = this.catalog.extractIndexerRawName(torrent);
   const indexerSlug = rawIndexer ? this.parser.normalizeIndexerSlug(rawIndexer) : undefined;
-  const indexerLabel = (indexerSlug && this.catalog.indexerLabel(indexerSlug)) || sourceLabel;
+  // As duas grafias seguem aqui: filtros prontos do AIOStreams comparam este nome (README)
+  const indexerLabel = (indexerSlug && this.catalog.indexerLabel(indexerSlug)) || siteName;
 
   const stream: SourceStream = {
     name: nameLines.join('\n'),
@@ -346,7 +417,7 @@ export class TorrentStreamBuilder {
   // Nome cru com extensão para behaviorHints.filename; fileName acima é só exibição.
   const publishedName = this.parser.extractReleaseName(torrent, magnet);
   const releaseName =
-    publishedName && isNameless(publishedName) ? displayTitle : publishedName && stripSiteIntro(publishedName, context.targetTitles);
+    publishedName && isNameless(publishedName, context.targetTitles) ? displayTitle : publishedName && stripSiteIntro(publishedName, context.targetTitles);
   const rawFileName = selectedFileName
     ? stripSiteIntro(selectedFileName.replace(/^.*[\\/]/, ''), context.targetTitles)
     : releaseName;
@@ -380,7 +451,10 @@ export class TorrentStreamBuilder {
   if (is3dRelease(ownNames, context.targetTitles)) stream.is3d = true;
   if (!languages.includes('Portuguese') && isSubtitledRelease([rawFileName, ...hints])) stream.subtitled = true;
   if (this.parser.hasUncertainEpisode(torrent, context)) stream.uncertainEpisode = true;
-  if (isSeries && context.parsed.episode !== undefined && this.isSingleEpisode(torrent)) stream.singleEpisode = true;
+  if (languages.includes('Portuguese') && context.originalLanguage === 'Portuguese') stream.originalPortuguese = true;
+  const covered = isSeries && !selectedFile ? this.parser.coveredEpisodes(torrent) : undefined;
+  if (covered) stream.coveredEpisodes = covered;
+  if (isSeries && context.absoluteEpisode !== undefined) stream.absoluteEpisode = context.absoluteEpisode;
 
   if (rawFileName) {
     const tag = filenameLanguageTag(rawFileName, languages, hints);
@@ -418,13 +492,8 @@ export class TorrentStreamBuilder {
     context.parsed.episode > 0 &&
     this.parser.looksLikeSeasonPack(torrent, context)
   ) {
-    // Nome sintético só para exibição do episódio
-    if (!selectedFileName) {
-      const sPad = String(context.parsed.season).padStart(2, '0');
-      const ePad = String(context.parsed.episode).padStart(2, '0');
-      const cleanTitle = this.parser.cleanIndexerTitle(rawTitle);
-      stream.fileName = `${cleanTitle}/S${sPad}E${ePad}.mkv`;
-    }
+    // Pacote sem a lista de arquivos: a tela diz qual episódio abre, sem inventar um nome de arquivo
+    stream.opensEpisode = true;
   }
 
   if (size !== undefined) {
@@ -537,10 +606,12 @@ export class TorrentStreamBuilder {
   return stream;
 }
 
-  /** O nome do torrent diz um episódio só, e ele não traz vários vídeos. */
-  private isSingleEpisode(torrent: TorrentLike): boolean {
-    if (this.isMultiVideo(torrent)) return false;
-    return this.parser.ownNames(torrent).some((name) => this.parser.extractEpisodeSetFromTitles({ title: name })?.size === 1);
+  /** A resolução do nome da página, quando ela fala de uma só. */
+  private pageQuality(torrent: TorrentLike): string | undefined {
+    const page = (torrent as Record<string, unknown>).original_title;
+    if (typeof page !== 'string') return undefined;
+    const found = new Set([...page.matchAll(/2160p|1440p|1080p|720p|480p|4k/gi)].map((match) => normalizeQuality(match[0])));
+    return found.size === 1 ? [...found][0] : undefined;
   }
 
   hasTotalSize(torrent: TorrentLike): boolean {

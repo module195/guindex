@@ -15,12 +15,14 @@ import { StreamService } from '../services/stream-service.js';
 import { limitDirectCopies, orderStreams, type OrderedStream } from '../services/stream-order.js';
 import { applyTorrentDetails, needsEpisodeSize } from '../services/torrent-indexer-streams.js';
 import { ConfigService } from '../services/config-service.js';
+import { nextEpisodeId } from '../services/torrent-indexer-metadata.js';
 import { TorboxService } from '../services/torbox-service.js';
 import { LIBRARY_ENABLED } from '../services/torbox-library.js';
 import { formatSteps, withPlaybackTiming } from '../services/playback-timing.js';
 import {
   DEBRID_MAX_WAIT_MS,
   REQUEST_BUDGET_MS,
+  SERIOUS_GAPS,
   TORBOX_FILE_LIST_MAX_WAIT_MS,
   isLateResultsPending,
   noteIncompleteSearch,
@@ -81,7 +83,21 @@ interface StreamCacheEntry {
   sourceHashes?: Set<string>;
   /** Versão da biblioteca TorBox quando a busca rodou (pedidos com token TorBox) */
   libraryVersion?: number;
+  /** Busca falha com quase nenhum torrent: a próxima abertura espera um pouco pela busca nova */
+  thin?: boolean;
+  /** Há torrents novos que ela não tem: só serve se a busca nova vier pior */
+  outdated?: boolean;
 }
+
+/** Com menos torrents que isso, uma busca que falhou no caminho conta como incompleta. */
+const THIN_TORRENTS = 3;
+/** Quanto a reabertura de uma lista incompleta espera pela busca nova. */
+const REOPEN_WAIT_MS = parseNonNegativeInt(process.env.STREAM_REOPEN_WAIT_MS, 3000);
+/** Prepara a lista do próximo episódio depois de responder a de um. */
+const PREFETCH_NEXT = process.env.STREAM_PREFETCH_NEXT?.trim().toLowerCase() !== 'false';
+const PREFETCH_NEXT_DELAY_MS = 1500;
+
+const torrentCount = (response: StreamResponse): number => response.streams.filter((stream) => stream.infoHash).length;
 
 /** `have` tem todos os hashes de `need`; `null` são hashes desconhecidos. */
 const hasAllHashes = (have: Set<string> | undefined, need: Set<string> | null): boolean =>
@@ -112,7 +128,9 @@ export class StreamController {
     const prefix = `${type}|${id}|`;
     const late = hashes?.length ? new Set(hashes.map((hash) => hash.toLowerCase())) : null;
     for (const [key, entry] of [...StreamController.streamCache]) {
-      if (key.startsWith(prefix) && !hasAllHashes(entry.sourceHashes, late)) StreamController.streamCache.delete(key);
+      if (!key.startsWith(prefix) || hasAllHashes(entry.sourceHashes, late)) continue;
+      if (entry.response.streams.length === 0) StreamController.streamCache.delete(key);
+      else entry.outdated = true;
     }
     const outdated = StreamController.outdatedRefreshes;
     for (const key of StreamController.streamRefreshInFlight.keys()) {
@@ -141,6 +159,8 @@ export class StreamController {
   private static partialResponses = new WeakSet<StreamResponse>();
   /** O que falhou ou ficou de fora na busca de cada resposta */
   private static searchGaps = new WeakMap<StreamResponse, SearchGap[]>();
+  /** Estreia do episódio pedido, nas respostas de episódio que ainda não saiu */
+  private static unairedDates = new WeakMap<StreamResponse, Date>();
   /** Vazias limpas, guardadas pelo cache negativo */
   private static negativeResponses = new WeakSet<StreamResponse>();
   /**
@@ -179,11 +199,17 @@ export class StreamController {
     args: StreamRequest,
     onOrigin: (origin: SearchOrigin) => void = () => undefined
   ): Promise<StreamResponse> {
+    const response = await this.answerStreamRequest(args, onOrigin);
+    this.prefetchNextEpisode(args);
+    return response;
+  }
+
+  private async answerStreamRequest(args: StreamRequest, onOrigin: (origin: SearchOrigin) => void): Promise<StreamResponse> {
     onOrigin('fresh');
     if (STREAM_CACHE_TTL_MS === 0) {
       const search = runWithSearchHealth(() => this.computeStreams(args));
       const response = await search.done;
-      StreamController.searchGaps.set(response, search.gaps());
+      this.noteSearch(response, search);
       return response;
     }
 
@@ -196,7 +222,17 @@ export class StreamController {
       StreamController.streamCache.delete(key);
       cached = undefined;
     }
-    if (cached && !args.extra?.forceFresh) {
+    if (cached && !cached.outdated && !args.extra?.forceFresh) {
+      if (cached.thin && now < cached.staleUntil && !this.confirmedLate(cached.response, args)) {
+        // Quem reabre uma lista incompleta quer a completa: espera um pouco por ela
+        const refresh = this.refreshStreams(key, args);
+        refresh.catch(() => undefined);
+        const done = await finishesWithin(refresh, REOPEN_WAIT_MS);
+        const response = done ? await refresh : undefined;
+        if (response && response.streams.length >= cached.response.streams.length) return response;
+        onOrigin('stale');
+        return this.fromCache(key, cached);
+      }
       if (now < cached.freshUntil) {
         console.info(`[GuIndex] ♻️ Stream do cache: ${args.type}/${args.id}`);
         onOrigin(StreamController.negativeResponses.has(cached.response) ? 'negative' : 'cache');
@@ -213,12 +249,90 @@ export class StreamController {
     }
 
     const response = await this.refreshStreams(key, args);
-    if (response.streams.length === 0 && cached && now < cached.staleUntil) {
-      console.info(`[GuIndex] ♻️ Busca nova voltou vazia; mantendo a resposta anterior: ${args.type}/${args.id}`);
+    if (cached && now < cached.staleUntil && (response.streams.length === 0 || this.isWorse(response, cached))) {
+      console.info(`[GuIndex] ♻️ Busca nova voltou vazia ou incompleta; mantendo a resposta anterior: ${args.type}/${args.id}`);
       onOrigin('stale');
       return this.fromCache(key, cached);
     }
     return response;
+  }
+
+  /** Guarda, por resposta, o que faltou na busca dela. */
+  private noteSearch(response: StreamResponse, search: { gaps: () => SearchGap[]; unairedAt: () => Date | undefined }): void {
+    StreamController.searchGaps.set(response, search.gaps());
+    const unairedAt = search.unairedAt();
+    if (unairedAt) StreamController.unairedDates.set(response, unairedAt);
+  }
+
+  /** Alguma fonte de torrents falhou ou ficou de fora da busca. */
+  private static searchFailed(response: StreamResponse): boolean {
+    return (StreamController.searchGaps.get(response) ?? []).some((gap) => SERIOUS_GAPS.has(gap));
+  }
+
+  /** A busca falhou no caminho e quase não trouxe torrents. */
+  private static isThin(response: StreamResponse): boolean {
+    return torrentCount(response) < THIN_TORRENTS && StreamController.searchFailed(response);
+  }
+
+  /**
+   * O que faltou por falta de tempo já terminou em segundo plano e não trouxe nada novo
+   * (se trouxesse, a resposta estaria `outdated`): a lista curta é a lista mesmo.
+   */
+  private confirmedLate(response: StreamResponse, args: StreamRequest): boolean {
+    const gaps = StreamController.searchGaps.get(response) ?? [];
+    return !isLateResultsPending(args.type, args.id) && gaps.every((gap) => !SERIOUS_GAPS.has(gap) || gap === 'deadline' || gap === 'indexer');
+  }
+
+  /** Busca com falha que traz menos torrents que a resposta guardada: a guardada continua valendo. */
+  private isWorse(response: StreamResponse, stored: StreamCacheEntry): boolean {
+    return StreamController.searchFailed(response) && torrentCount(response) < torrentCount(stored.response);
+  }
+
+  /**
+   * Linhas que explicam a lista vazia: o token recusado, o episódio que não estreou ou a
+   * busca que não terminou. Sem elas, a tela vazia não diz se é para esperar ou desistir.
+   */
+  emptyNotices(response: StreamResponse, args: StreamRequest): StremioStream[] {
+    if (response.streams.length > 0) return [];
+    const selection = StreamService.resolveDebridSelection({
+      query: {},
+      headers: {},
+      extra: args.extra,
+      env: StreamController.envDebridTokens()
+    });
+    const notices: StremioStream[] = [];
+    const provider = selection.provider ?? DEFAULT_DEBRID_PROVIDER;
+    if (selection.token && debridBackend(provider).isTokenRefused(selection.token)) {
+      notices.push(StreamService.refusedTokenNotice(this.publicBase(args.extra), provider, selection.token));
+    }
+    const unairedAt = StreamController.unairedDates.get(response);
+    if (unairedAt || StreamController.searchFailed(response) || isLateResultsPending(args.type, args.id)) {
+      notices.push(StreamService.emptyListNotice(args.type, args.id, { unairedAt }));
+    }
+    return notices;
+  }
+
+  /**
+   * Quem vê um episódio costuma abrir o próximo, e a primeira busca dele levava o prazo
+   * inteiro. Depois de responder, a do próximo roda em segundo plano, uma por vez e só
+   * com o servidor parado, e fica no cache.
+   */
+  private prefetchNextEpisode(args: StreamRequest): void {
+    if (!PREFETCH_NEXT || STREAM_CACHE_TTL_MS === 0 || args.type !== 'series') return;
+    const nextId = nextEpisodeId(args.id);
+    if (!nextId) return;
+    const next: StreamRequest = { ...args, id: nextId, extra: { ...args.extra, forceFresh: undefined } };
+    const key = this.streamCacheKey(next);
+    const timer = setTimeout(() => {
+      if (StreamController.streamRefreshInFlight.size > 0) return;
+      const stored = StreamController.streamCache.get(key);
+      if (stored && !stored.outdated && Date.now() < stored.staleUntil) return;
+      console.info(`[GuIndex] ⏭️ Preparando o próximo episódio: ${nextId}`);
+      this.refreshStreams(key, next).catch((error: unknown) => {
+        console.warn(`[GuIndex] preparo do próximo episódio falhou (${nextId}): ${error instanceof Error ? error.message : String(error)}`);
+      });
+    }, PREFETCH_NEXT_DELAY_MS);
+    timer.unref();
   }
 
   /** Resposta guardada; a parcial sai remontada com o que o debrid respondeu depois dela. */
@@ -284,6 +398,7 @@ export class StreamController {
       STREAM_CACHE_TTL_MS === 0 ||
       response.streams.length === 0 ||
       StreamController.partialResponses.has(response) ||
+      StreamController.isThin(response) ||
       StreamController.outdatedResponses.has(response) ||
       (title !== undefined && isLateResultsPending(title.type, title.id))
     ) {
@@ -343,7 +458,7 @@ export class StreamController {
     const search = runWithSearchHealth(() => this.computeStreams(args));
     const pending = search.done
       .then((response) => {
-        StreamController.searchGaps.set(response, search.gaps());
+        this.noteSearch(response, search);
         const sourceHashes = StreamController.sourceHashes.get(response);
         const late = StreamController.outdatedRefreshes.get(key);
         if (late !== undefined && !hasAllHashes(sourceHashes, late)) {
@@ -357,7 +472,13 @@ export class StreamController {
         }
         const cache = StreamController.streamCache;
         const now = Date.now();
+        const existing = cache.get(key);
+        if (existing && now < existing.staleUntil && this.isWorse(response, existing)) {
+          console.info(`[GuIndex] ♻️ Busca com falha trouxe menos torrents; a resposta guardada fica: ${args.type}/${args.id}`);
+          return response;
+        }
         const partial = StreamController.partialResponses.has(response);
+        const thin = StreamController.isThin(response);
         const libraryToken = this.libraryToken(args);
         const entry: StreamCacheEntry = {
           response,
@@ -365,12 +486,12 @@ export class StreamController {
           staleUntil: now + Math.max(STREAM_CACHE_TTL_MS, STREAM_CACHE_STALE_MS),
           partial,
           sourceHashes,
+          thin,
           libraryVersion: libraryToken ? TorboxService.accountLibraryVersion(libraryToken) : undefined
         };
         // Quando a consulta ao debrid terminar, a parcial é remontada com as respostas
         const sources = partial ? StreamController.pendingSources.get(response) : undefined;
-        const existing = cache.get(key);
-        if (partial && existing && !existing.partial && now < existing.staleUntil) {
+        if (partial && existing && !existing.partial && !existing.outdated && now < existing.staleUntil) {
           // A completa guardada fica até a busca nova ficar completa
           if (sources?.settled) {
             StreamController.pendingReplacements.set(key, entry);
@@ -502,6 +623,12 @@ export class StreamController {
         : forceFresh
           ? { forceFresh }
           : undefined;
+      const accountCheck =
+        selectedToken && selectedProvider === 'realdebrid'
+          ? debridBackend(selectedProvider).checkCached(['0'.repeat(40)], selectedToken).catch((error: unknown) => {
+              console.warn(`[GuIndex] lista da conta do Real-Debrid falhou: ${error instanceof Error ? error.message : String(error)}`);
+            })
+          : undefined;
       const sourceStreams = await SourceService.fetchStreamsFromAllSources(type, id, fetchOptions);
       
       const processableStreams = sourceStreams.filter((stream) =>
@@ -511,6 +638,8 @@ export class StreamController {
       );
 
       if (processableStreams.length === 0) {
+        // Sem hash para consultar, só a lista da conta diz se o token vale
+        if (accountCheck) await finishesWithin(accountCheck, requestStartedAt + REQUEST_BUDGET_MS - Date.now());
         console.info(`[GuIndex] ⚠️ Nenhum stream processável/magnet encontrado para ${type}/${id}`);
         return { streams: [] };
       }
@@ -622,6 +751,7 @@ export class StreamController {
 
     let blockedCount = 0;
     const toMetadata = (stream: SourceStream): StremioStream | undefined => {
+      if (stream.lacksEpisode) return undefined;
       const magnet = this.extractStreamMagnet(stream);
       const isHttpStream = stream.url?.startsWith('https://');
       const isCached = stream.cached === true;

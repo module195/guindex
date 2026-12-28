@@ -58,12 +58,20 @@ export interface SourceStream {
   subtitled?: boolean;
   /** O nome não garante o episódio pedido ("Dragon Ball Z - Saga de Freeza") */
   uncertainEpisode?: boolean;
-  /** O torrent é de um episódio só: o próximo episódio está em outro */
-  singleEpisode?: boolean;
+  /** Episódios que o torrent junta num arquivo ou num pacote pequeno ("S03E01-02-03") */
+  coveredEpisodes?: number[];
+  /** Número corrido do episódio pedido, sem reiniciar por temporada (anime) */
+  absoluteEpisode?: number;
+  /** A lista de arquivos do debrid prova que o episódio pedido não está no torrent */
+  lacksEpisode?: boolean;
   /** O tamanho é o do pack inteiro, não o do episódio */
   packSize?: boolean;
   releaseGroup?: string;
   context?: StreamContext;
+  /** Pacote sem a lista de arquivos: o episódio pedido é escolhido ao tocar */
+  opensEpisode?: boolean;
+  /** Obra em que o português é o idioma original */
+  originalPortuguese?: boolean;
   similarity?: number;
   
   // Extended Metadata from Torrent Indexer API

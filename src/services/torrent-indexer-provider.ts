@@ -31,6 +31,7 @@ import {
   IMDB_QUERY_REGEX,
   logReq,
   noteIncompleteSearch,
+  noteUnaired,
 } from './torrent-indexer-shared.js';
 import { awaitWithin } from '../utils/await-within.js';
 import { streamInfoHash } from '../utils/btih.js';
@@ -44,6 +45,8 @@ import { IndexerSearch, type MultiFollowupListener } from './torrent-indexer-sea
 import { TorrentStreamBuilder } from './torrent-indexer-streams.js';
 
 export { accountTorrentToTorrentLike } from './torrent-indexer-streams.js';
+
+const LATIN_TEXT_REGEX = /[\p{Script=Latin}\d]/u;
 
 export class TorrentIndexerProvider extends BaseSourceProvider {
   override readonly primary = true;
@@ -215,6 +218,10 @@ export class TorrentIndexerProvider extends BaseSourceProvider {
       }
     }
 
+    // Os sites são brasileiros: título só em japonês ou coreano não acha nada e ocupa a vaga de outro
+    for (const list of [midPathQueries, queries]) {
+      list.splice(0, list.length, ...list.filter((query) => LATIN_TEXT_REGEX.test(query)));
+    }
     if (queries.length === 0) return [];
 
     // Biblioteca TorBox: a lista da conta sai já, em paralelo com a busca
@@ -232,10 +239,14 @@ export class TorrentIndexerProvider extends BaseSourceProvider {
       logName: targetTitle || queries[0] || id,
       releaseYear,
       episodeTitle,
-      absoluteEpisode: this.parser.absoluteEpisode(meta, parsed.season, parsed.episode),
-      seasonYear: this.parser.seasonYear(meta, parsed.season),
+      localizedTitles: localizedTitles.length > 0,
+      ...this.parser.metaContext(meta, parsed),
       runtimeSeconds,
     });
+
+    // Episódio que ainda não estreou: o que já está no índice basta, sem gastar o prazo nos sites
+    const unaired = context.unairedAt !== undefined && !forceFresh;
+    if (context.unairedAt) noteUnaired(context.unairedAt);
 
     const seen = new Set<string>();
     const sourceCounts = new Map<string, number>();
@@ -281,7 +292,7 @@ export class TorrentIndexerProvider extends BaseSourceProvider {
     // Cache vazio: a espera pelo multi para antes do fim e deixa o tempo da
     // Fase 3, que roda junto com o multi ainda aberto. Esperar o multi até o
     // prazo deixava só a folga dele (~1 s), menos que o PHASE3_MIN_MS.
-    const multiWaitMs = cacheSufficient && !forceFresh
+    const multiWaitMs = (cacheSufficient && !forceFresh) || unaired
       ? Math.min(graceMs, Math.max(0, remainingMs()))
       : streams.length === 0
         ? Math.max(0, remainingMs() - PHASE3_MIN_MS - PHASE3_RESERVE_SLACK_MS)
@@ -339,15 +350,15 @@ export class TorrentIndexerProvider extends BaseSourceProvider {
     //   respondeu, tenta as queries de texto que ele não cobriu; se não
     //   respondeu, repete também as do mid-path.
     // ═══════════════════════════════════════════════════════
-    if (streams.length === 0 && remainingMs() < PHASE3_MIN_MS) noteIncompleteSearch('deadline');
-    if (streams.length === 0 && remainingMs() >= PHASE3_MIN_MS) {
+    if (streams.length === 0 && !unaired && remainingMs() < PHASE3_MIN_MS) noteIncompleteSearch('deadline');
+    if (streams.length === 0 && !unaired && remainingMs() >= PHASE3_MIN_MS) {
       const extraQueries = textQueries.filter((q) => q && !midPathQueries.includes(q));
       const phase3Queries = (multiResults === undefined
         ? [...midPathQueries, ...extraQueries]
         : extraQueries
       ).slice(0, PHASE3_MAX_QUERIES);
       if (phase3Queries.length > 0) {
-        const phase3Promise = this.search.fetchFastestIndexersSearch(phase3Queries, remainingMs(), context)
+        const phase3Promise = this.search.fetchFastestIndexersSearch(phase3Queries, remainingMs(), context, multiOptions.onFollowup)
           .catch((error: unknown): TorrentLike[] => {
             logReq(context, `⚠️ Fase 3 falhou: ${error instanceof Error ? error.message : String(error)}`);
             return [];
@@ -388,7 +399,7 @@ export class TorrentIndexerProvider extends BaseSourceProvider {
         }
       }
     }
-    await joinFollowups(lateTitlesPromise);
+    if (!unaired) await joinFollowups(lateTitlesPromise);
     const watchLate = (late: Promise<TorrentLike[] | undefined>) =>
       this.watchLateMultiResults(late, type, id, fallbackTitle, context, seen, cacheTorrents);
     if (multiResults === undefined) watchLate(multiPromise);
@@ -421,8 +432,8 @@ export class TorrentIndexerProvider extends BaseSourceProvider {
             ? this.parser.findEpisodeTitle(late[0], parsed.season, parsed.episode)
             : undefined;
         context.episodeTitle = lateEpisodeTitle;
-        context.absoluteEpisode = this.parser.absoluteEpisode(late[0], parsed.season, parsed.episode);
-        context.seasonYear = this.parser.seasonYear(late[0], parsed.season);
+        context.localizedTitles = (late[1] ?? []).length > 0;
+        Object.assign(context, this.parser.metaContext(late[0], parsed));
         const before = streams.length;
         streams.push(
           ...this.streamBuilder.collectStreamsFromTorrents(
@@ -495,6 +506,12 @@ export class TorrentIndexerProvider extends BaseSourceProvider {
       } else {
         streams.push(...this.streamBuilder.mergeAccountLibrary(libraryItems, streams, fallbackTitle, context, seen, sourceCounts));
       }
+    }
+
+    if (unaired) {
+      // Pacote sem episódio no nome não pode ter o que ainda não existe
+      const certain = streams.filter((stream) => !stream.uncertainEpisode && !stream.opensEpisode);
+      streams.splice(0, streams.length, ...certain);
     }
 
     if (streams.length === 0) {
