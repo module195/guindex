@@ -18,6 +18,7 @@ export interface CinemetaVideo {
   episode?: number | string;
   title?: string;
   name?: string;
+  released?: string;
 }
 
 export interface CinemetaMeta {
@@ -251,6 +252,10 @@ export interface MatchContext {
   imdbAliases?: string[];
   releaseYear?: number;
   episodeTitle?: string;
+  /** Posição do episódio na série inteira (1 = T1E1), a numeração dos animes ("One Piece - 809") */
+  absoluteEpisode?: number;
+  /** Ano em que a temporada pedida estreou, pelo Cinemeta */
+  seasonYear?: number;
   /** Duração do título em segundos (runtime do Cinemeta); vai para behaviorHints.duration */
   runtimeSeconds?: number;
   reqId?: string;

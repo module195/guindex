@@ -110,10 +110,10 @@ Stremio/AIOStreams
    - **Fase 2 (multi)**: `/indexers/multi` com IMDb + titulo PT + titulo original. Com cache suficiente, espera so uma janela curta; com cache fraco, espera ate o prazo. Os resultados das duas fases sao juntados
    - **Fase 3 (indexers mais rapidos)**: se nada veio, `/indexers/{nome}` nos indexers mais rapidos pelo historico, com as queries de texto que o multi nao cobriu (ou tambem as do multi, se ele nao respondeu). Com o cache vazio, a espera pelo multi para `TORRENT_INDEXER_PHASE3_MIN_MS` antes do prazo e a Fase 3 roda junto com o multi ainda aberto; o que ele trouxer ate o prazo entra na resposta. O `deadline_ms` enviado ao multi ja desconta esse corte (orcamento - `PHASE3_MIN_MS` - 100 ms - `TORRENT_INDEXER_MULTI_RTT_MARGIN_MS`, padrao 300), para o multi frio responder antes de a Fase 2 desistir dele
    - **Site lento (`settle_ms`)**: o multi leva `settle_ms` (`TORRENT_INDEXER_MULTI_SETTLE_MS`, 3 s). A partir dai, com pelo menos um torrent e um site so faltando, o torrent-indexer responde sem ele (`state: background`, `reason: settle`). O GuIndex entao chama o multi de novo, em segundo plano e fora do orcamento do pedido, so com o site e as queries cortados (`TORRENT_INDEXER_MULTI_FOLLOWUP_DEADLINE_MS`, 15 s). Enquanto essa chamada roda, o titulo fica com `multi=pending` e a resposta sai com `no-store`; se ela traz stream novo, o proximo pedido busca de novo e o mostra. Se nenhum torrent do multi serviu ao pedido, a resposta espera o site cortado dentro do orcamento, junto com a Fase 3, ate algum dos dois trazer stream. O site cortado conta como lento no historico local, nunca como falha
-5. **Filtro de relevancia** — `isRelevantTorrent()` descarta resultados com titulo errado, temporada/episodio divergente, ou ano incompativel
-6. **Ranking** — Ordena por qualidade (1080p > 720p), idioma (Dual > PT > EN), e seeds
+5. **Filtro de relevancia** — `isRelevantTorrent()` descarta resultados com titulo errado, temporada/episodio divergente, ou ano incompativel. A conferencia do nome (`title-match.ts`) vale mesmo quando o IMDb bate, porque os sites repetem o IMDb do primeiro filme nas continuacoes: continuacao, filme derivado, legendas avulsas e extras ficam de fora. Em anime, o numero solto (`One Piece - 62`) e lido como o episodio da serie inteira ou da temporada
+6. **Ordem da lista** — `stream-order.ts`, a mesma para todas as fontes: o que toca na hora (selo ⚡ ou link direto); depois o que nao e CAM, 3D nem duvidoso; audio em portugues antes de idioma desconhecido, e este antes de so estrangeiro; torrent antes de link direto; resolucao; e tamanho. O release cujo nome nao garante o episodio pedido (saga sem numeros, refilmagem com o IMDb do original) fica no fim, com o aviso "❔ Confira o nome"
 7. **Debrid check** — Verifica cache no TorBox/RD para indicar ⚡ ou ⏳. A consulta comeca com o que o cache (Fase 1) ja trouxe, enquanto o multi roda, e com os streams de cada fonte assim que ela responde; o `/stream` espera por ela ate o fim do orcamento (menos 0,2 s para montar a resposta; `TORRENT_INDEXER_DEBRID_MAX_WAIT_MS` limita essa espera). Cada hash vale assim que o TorBox responde: um hash lento nao tira o selo dos outros. Os que nao responderem a tempo (ou cuja consulta falhou) saem como nao cacheados; a consulta termina em segundo plano (`TORBOX_CHECKCACHED_TIMEOUT_MS`) e fica no cache de disponibilidade. Essa resposta nao fica guardada como definitiva: quando a consulta termina, a resposta guardada e remontada com as respostas, e um pedido antes disso a recebe remontada com o que ja chegou. Com o Real-Debrid, a lista da conta ja em memoria vale na hora. Se o multi terminar com streams novos enquanto o `/stream` ainda espera o debrid, e a busca nao os tiver, essa resposta nao fica no cache e o proximo pedido busca de novo; o que o cache ja tinha e os tetos por fonte cortaram nao conta como novo. Enquanto o multi do titulo nao termina, a resposta sai com `Cache-Control: no-store`, porque o cache do cliente nao recebe o descarte
-   - **Tamanho e nome do arquivo (TorBox)** — Stream em cache que o indexer mandou sem tamanho usa o total que o `checkcached` devolve. Pack em cache sem o tamanho do episodio (sem `files[]`, ou com `files[]` sem tamanhos) ganha uma segunda consulta, com `list_files=true` e so com esses hashes: o stream passa a mostrar o tamanho e o nome do arquivo do episodio, e o total vai para `behaviorHints.folderSize`. A lista fica em memoria e serve aos outros episodios do pack; a que falha ou vem vazia so e pedida de novo depois de 10 min. A resposta espera por ela no maximo `TORBOX_FILE_LIST_MAX_WAIT_MS` depois do selo, dentro da espera pelo debrid. Sem a lista a tempo, a resposta sai com o tamanho total, como parcial (`debrid=partial`), e e remontada quando ela chega. O `fileIdx` nunca sai da lista do TorBox (a ordem dela nao e garantida), so de `files[]` do indexer, e a duracao nao e declarada nesses streams. No Real-Debrid e em P2P o pack fica com o tamanho total
+   - **Tamanho e nome do arquivo (TorBox)** — Stream em cache que o indexer mandou sem tamanho, ou com um que difere mais de 5% do real, usa o total que o `checkcached` devolve. Pack em cache sem o tamanho do episodio (sem `files[]`, ou com `files[]` sem tamanhos) ganha uma segunda consulta, com `list_files=true` e so com esses hashes: o stream passa a mostrar o tamanho e o nome do arquivo do episodio, e o total vai para `behaviorHints.folderSize`. A lista fica em memoria e serve aos outros episodios do pack; a que falha ou vem vazia so e pedida de novo depois de 10 min. A resposta espera por ela no maximo `TORBOX_FILE_LIST_MAX_WAIT_MS` depois do selo, dentro da espera pelo debrid. Sem a lista a tempo, a resposta sai com o tamanho total, como parcial (`debrid=partial`), e e remontada quando ela chega. O `fileIdx` nunca sai da lista do TorBox (a ordem dela nao e garantida), so de `files[]` do indexer, e a duracao nao e declarada nesses streams. No Real-Debrid e em P2P o pack fica com o tamanho total
 8. **Biblioteca TorBox** — Com token TorBox, a lista da conta (`/v1/api/torrents/mylist`, cache de 2 min por token) sai junto com a busca. Torrent ja baixado na conta que passa no mesmo filtro de relevancia vira stream ⚡ com a linha "🗃️ Ja esta na sua TorBox", mesmo que nenhum indexer o tenha achado; o que a busca ja trouxe e esta na conta ganha o selo sem gastar checkcached, e o tamanho que faltar (do torrent ou do arquivo do episodio) sai do item da conta. O play reaproveita o torrent da conta (sem `createtorrent`). Depois da busca, a espera pela lista e de no maximo `GUINDEX_TORBOX_LIBRARY_WAIT_MS`; sem resposta, ela fica para o proximo pedido. A lista e lida com `bypass_cache=true` (sem a copia guardada do TorBox) e, quando ganha um torrent pronto, a resposta do `/stream` guardada para o mesmo token deixa de valer: o torrent novo aparece no pedido seguinte a releitura (feita em segundo plano, sem segurar a resposta do cache), sem esperar o `STREAM_CACHE_TTL_MS`. Torrent ainda baixando nao entra
 9. **Resposta** — Retorna `SourceStream[]` formatados com titulo, qualidade, idioma e badges
 
@@ -127,13 +127,13 @@ No boot, o GuIndex avisa no log (`⚠️ Prazos:`) quando uma combinacao de praz
 |---------|-------|
 | `torrent-dos-filmes` | Excelente para dual-áudio |
 | `rede_torrent` | Bom equilíbrio geral |
-| `comando_torrents` | O clássico brasileiro |
+| `starck-filmes` | |
 | `bludv_ru` | Forte em qualidade 4K / x265 |
 | `betor` | |
 | `baixarapido` | |
 | `torrentfilmeshds` | |
 
-> A lista vale para o torrent-indexer do fork ([module195/torrent-indexer](https://github.com/module195/torrent-indexer)); `starck-filmes`, `vaca_torrent` e `bludv` estão desativados lá. O GuIndex lê a lista real e a saúde de cada indexer em `/sources?v=2`.
+> A lista vale para o torrent-indexer do fork ([module195/torrent-indexer](https://github.com/module195/torrent-indexer)); `comando_torrents`, `bludv2` e `vaca_torrent` estão desativados lá. O GuIndex lê a lista real e a saúde de cada indexer em `/sources?v=2`.
 
 > Os indexers que nao suportam IMDB recebem queries com titulo textual (EN e PT-BR) em vez de `ttXXXXXXX`. A resolucao PT-BR via TMDB e essencial para maximizar hits nesses indexers.
 
@@ -371,7 +371,7 @@ npm start
 | `STREMIO_ADDON_SOURCES` | Mico-Leão Dublado | Lista JSON de addons extras no formato `[{"name":"Name","url":"https://example.com"}]`, com ou sem `/manifest.json` no fim da URL (opcional). Definida, substitui o padrao. `"direct":true` marca um addon de link direto (veja [Addons Externos](#addons-externos)) |
 | `STREMIO_ADDON_TIMEOUT_MS` | orçamento − margem do debrid (6500) | Prazo do pedido a cada addon externo; passou disso, o addon é cortado e os outros streams seguem |
 | `SOURCE_TIMEOUT_MS` | `TORRENT_INDEXER_REQUEST_BUDGET_MS` (8000) | Prazo de cada fonte no agregador; `0` desliga |
-| `SOURCE_GRACE_MS` | `1000` | Quando o GuIndex responde com streams, quanto o agregador ainda espera os addons externos antes de responder; `0` espera todos |
+| `SOURCE_GRACE_MS` | `1000` | Quando o GuIndex responde com streams, quanto o agregador ainda espera os addons externos antes de responder; com 3 streams ou menos, espera 2,5 vezes isso; `0` espera todos |
 | `TORRENT_INDEXER_DEBRID_MAX_WAIT_MS` | — (até o fim do orçamento) | Teto da espera do `/stream` pela consulta de cache do debrid; com o debrid lento, responde mais cedo, sem o selo. `0` não espera (usa só o que o cache de disponibilidade já sabe) |
 | `RD_BLOCKED_TTL_MS` | `86400000` (24 h) | Por quanto tempo um arquivo recusado pelo Real-Debrid (infringing_file) fica escondido; `0` desliga |
 | `STREAM_CACHE_TTL_MS` | `120000` (2 min) | Por quanto tempo a resposta do `/stream` sai do cache sem nova busca; `0` desliga o cache |
@@ -437,7 +437,7 @@ npm start
 
 | Variavel | Padrao | Descricao |
 |----------|--------|-----------|
-| `WAIT_VIDEO_URL` | `BASE_URL/placeholder/downloading.mp4` | Video de espera enquanto o debrid processa o torrent |
+| `WAIT_VIDEO_URL` | `BASE_URL/placeholder/downloading.mp4` | Video de espera enquanto o debrid processa o torrent. O padrao vem no repositorio (`public/downloading.mp4`) |
 | `TORBOX_WAIT_VIDEO_URL` | `WAIT_VIDEO_URL` | O mesmo, so para o TorBox |
 | `TORBOX_STREAM_LIMIT` | `15` | Limite de streams TorBox (o melhor de cada qualidade sempre entra) |
 | `TORBOX_CHECKCACHED_TIMEOUT_MS` | `15000` | Timeout da consulta de cache no TorBox. O `/stream` espera por ela so ate o fim do orcamento; o resto roda em segundo plano e enche o cache de disponibilidade. Consulta sem resposta em 3 s abre outra ao lado, so com os hashes ainda sem resposta, e vale a primeira resposta, para todos que esperam por ela |
@@ -456,7 +456,7 @@ Com `ADDON_ACCESS_KEY` definido, a instancia so atende pedidos que levam a chave
 
 - URL de instalacao: `https://SEU-HOST/torbox/<ADDON_ACCESS_KEY>/manifest.json` (ou `/realdebrid/...`).
 - O token real fica so no env (`TORBOX_TOKEN` / `REALDEBRID_TOKEN`) e e trocado na hora de chamar a API do debrid. Os links de stream e `/resolve` levam a chave, nunca o token.
-- Sem a chave, tudo responde 404: `/`, `/configure`, `/manifest.json`, `/stream`, `/resolve` e qualquer token de outra pessoa. So `/health`, `/placeholder/downloading.mp4` e os arquivos da pagina ficam abertos.
+- Sem a chave, tudo responde 404: `/`, `/configure`, `/manifest.json`, `/stream`, `/resolve` e qualquer token de outra pessoa. So `/health`, os videos `/placeholder/downloading.mp4` e `/placeholder/token-invalido.mp4` e os arquivos da pagina ficam abertos.
 - Pagina de configuracao: `https://SEU-HOST/configure?key=<ADDON_ACCESS_KEY>`, ja com a chave no campo do token.
 - Diagnostico: `https://SEU-HOST/health?key=<ADDON_ACCESS_KEY>` mostra a saude e o cooldown de cada indexer, a idade do catalogo e o tamanho dos caches. Sem a chave, `/health` so responde `ok`.
 - Vazou um link? Troque `ADDON_ACCESS_KEY` e reinstale; o token do debrid continua secreto. `ALLOW_ENV_DEBRID_TOKEN` nao e necessario nesse modo.
@@ -506,6 +506,10 @@ Acesse a pagina de configuracao da sua instancia e siga as instrucoes. A URL do 
 https://seu-dominio.com/torbox/SEU_TOKEN/manifest.json
 ```
 
+A pagina confere o token antes de instalar, aceita a URL do addon colada no lugar dele e mostra um QR code que a abre no celular ja preenchida (o codigo e gerado no navegador, nada sai para outro site). O botao de configurar do Stremio abre a mesma pagina com os dados da instalacao.
+
+O que aparece em cada opcao: `TB+`/`RD+` toca na hora; `TB⏳` ainda precisa baixar no debrid; `CAM` e `3D` avisam o que evitar. Se o debrid recusar o token, a lista comeca com um aviso que leva a pagina de configuracao, e o play mostra um video explicando.
+
 ### Catalogo "Minha TorBox"
 
 Com o manifest no formato `/torbox/SEU_TOKEN/manifest.json`, o GuIndex adiciona o catalogo **Minha TorBox** (tipo `other`), como o catalogo do addon Library do AIOStreams: os torrents ja baixados na conta, com busca (sem acento e sem diferenciar maiusculas), ordenacao por data de entrada ou titulo (no filtro de genero) e a acao "🔄 Atualizar biblioteca", que descarta o cache de 2 min da lista. Abrir um item mostra um video por arquivo de video (temporada/episodio lidos do nome); o play pede o link direto do torrent que ja esta na conta (`/torbox/TOKEN/resolve?linkType=library&torrentId=..&fileId=..`), sem `createtorrent`. Rotas: `/torbox/TOKEN/catalog/other/guindex.torbox.library[/extra].json`, `/torbox/TOKEN/meta/other/gdxlib:<id>.json` e `/torbox/TOKEN/stream/other/gdxlib:<id>:<arquivo>.json`. Quem ja instalou o addon precisa reinstalar para o Stremio ler o manifest novo. `GUINDEX_TORBOX_LIBRARY_CATALOG=false` tira o catalogo.
@@ -520,7 +524,7 @@ Ajustes que fazem diferenca no AIOStreams:
 
 - **GuIndex no topo da lista de addons.** Quando dois addons trazem o mesmo torrent, o deduplicador fica com o do addon que vem antes. Com o GuIndex embaixo, expressoes como `addon(streams, 'GuIndex')` e o preload deixam de achar os streams dele.
 - **Timeout de 9000 ms.** O GuIndex responde dentro de `TORRENT_INDEXER_REQUEST_BUDGET_MS` (8 s), contando a consulta de cache do debrid; sobra 1 s para a rede e o tunel ate o AIOStreams, que filtra e ordena antes dos ~10 s do Stremio. Com um timeout menor no AIOStreams, baixe o orcamento junto.
-- **Indexer com `keyword`, nao `indexer()`.** O GuIndex envia em `behaviorHints.indexer` o nome do indexer no torrent-indexer (`betor`, `comando_torrents`, `rede_torrent`, `torrent-dos-filmes`, `bludv_ru`, `baixarapido`, `torrentfilmeshds`). `indexer()` compara o texto exato; `keyword(streams, 'indexer', 'bludv', 'comando', ...)` ignora maiusculas e aceita `bludv_ru` e `comando_torrents`.
+- **Indexer com `keyword`, nao `indexer()`.** O GuIndex envia em `behaviorHints.indexer` o nome de exibicao do site (`BluDV`, `Bludv`, `Redestorrents`, `Starck Filmes`, `Torrentfilmeshd`, `Torrent dos Filmes`, `Baixarapido`; nos links diretos, addon e servidor, como `FenixFlix Atlas`), e nao o nome da rota no torrent-indexer (`bludv_ru`, `rede_torrent`...). `indexer()` compara o texto exato; `keyword(streams, 'indexer', 'bludv', 'redestorrents', ...)` ignora maiusculas e aceita as variacoes. O BeTor reune posts de outros sites, entao o stream dele pode sair com o nome do site de origem.
 - **Fora do Service Wrap.** O GuIndex ja consulta o cache do TorBox/Real-Debrid. Com "Reconfigure Service" ligado para todos os addons, o AIOStreams consulta de novo os mesmos hashes; deixe o GuIndex fora da lista de addons do Service Wrap.
 
 ---
@@ -545,8 +549,8 @@ STREMIO_ADDON_SOURCES='[{"name":"Mico-Leão Dublado","url":"https://27a5b2bfe3c0
 
 - **Toca do servidor do addon, sem debrid.** O link vai intacto para o player. Sem `direct`, com TorBox, o GuIndex manda o link para o web download do TorBox, que so aceita alguns sites. Um torrent que o mesmo addon mandar continua indo para o debrid.
 - **Nome de arquivo montado para o AIOStreams**, que tira os metadados dele: `Interestelar.2014.2160p.PT-BR`, `Breaking.Bad.S01E01.720p.PT-BR`. So entra o que se sabe (titulo, ano, episodio, resolucao, idioma); codec, HDR e fonte (WEB-DL, BluRay) ficam desconhecidos. O servidor aparece no indexer (`FenixFlix Atlas`).
-- **Fim da lista, fora do `TORBOX_STREAM_LIMIT`.** O AIOStreams reordena e trata link direto como se estivesse em cache: para deixa-lo abaixo do TorBox, ponha `streamType` (decrescente) como primeiro criterio de ordenacao e os tipos preferidos em `debrid`, `usenet`, `http`. Isso vale para os links diretos de todos os addons.
-- **Pode faltar na primeira busca.** Depois que a busca principal responde, os addons tem `SOURCE_GRACE_MS` (1 s) para chegar.
+- **Depois dos torrents que ja tocam na hora, fora do `TORBOX_STREAM_LIMIT`.** O link direto toca na hora, entao vem antes do torrent que ainda precisa baixar. No maximo 2 copias iguais (mesma qualidade, tamanho e idioma) de servidores diferentes entram na lista. O AIOStreams reordena e trata link direto como se estivesse em cache: para deixa-lo abaixo do TorBox, ponha `streamType` (decrescente) como primeiro criterio de ordenacao e os tipos preferidos em `debrid`, `usenet`, `http`. Isso vale para os links diretos de todos os addons.
+- **Pode faltar na primeira busca.** Depois que a busca principal responde, os addons tem `SOURCE_GRACE_MS` (1 s) para chegar, ou 2,5 s quando ela trouxe 3 streams ou menos. O que chega atrasado fica guardado por 10 min e entra no pedido seguinte.
 - **O link pode ter ate 30 min**, a idade maxima da resposta guardada (`STREAM_CACHE_STALE_MS`). Se o addon expirar os links antes disso, baixe esse valor.
 
 ---
@@ -583,6 +587,8 @@ src/
     ├── torrent-indexer-search.ts   # Chamadas /search, /indexers/multi e /indexers/<nome>
     ├── torrent-indexer-metadata.ts # Titulos do Cinemeta e do TMDB
     ├── torrent-indexer-streams.ts  # Torrent -> stream (filtro, dedup, biblioteca TorBox)
+    ├── title-match.ts              # Conferencia do nome (continuacao, episodio solto, CAM, 3D)
+    ├── stream-order.ts             # Ordem da lista e teto de copias iguais
     ├── torrent-indexer-http.ts     # Conexao keep-alive com o torrent-indexer
     ├── torrent-indexer-shared.ts   # Tipos, constantes e env
     ├── realdebrid-service.ts       # Real-Debrid API + file selection

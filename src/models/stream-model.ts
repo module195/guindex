@@ -28,7 +28,8 @@ export interface StremioStream {
   name?: string;
   title?: string;
   description?: string;
-  url: string;
+  /** Ausente só no aviso, que abre uma página (`externalUrl`) */
+  url?: string;
   behaviorHints?: StremioStreamBehaviorHints;
   infoHash?: string;
   /** Trackers (`tracker:udp://…`) e nó DHT (`dht:<hash>`) para achar peers do infoHash */

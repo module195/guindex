@@ -21,6 +21,8 @@ export class ConfigService {
       `${normalizedBaseUrl}/placeholder/downloading.mp4`;
     const torboxWaitVideoUrl = ConfigService.normalizeBaseUrl(process.env.TORBOX_WAIT_VIDEO_URL) || waitVideoUrl;
 
+    const refusedTokenVideoUrl = `${normalizedBaseUrl}/placeholder/token-invalido.mp4`;
+
     const torboxStreamLimit = parsePositiveInt(process.env.TORBOX_STREAM_LIMIT, 15);
 
     const config: AppConfig = {
@@ -29,6 +31,7 @@ export class ConfigService {
       baseUrlIsFallback: !envBaseUrl,
       waitVideoUrl,
       torboxWaitVideoUrl,
+      refusedTokenVideoUrl,
       torboxStreamLimit
     };
 

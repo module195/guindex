@@ -1,8 +1,8 @@
 [
   {
     "name": "GuIndex\n1080p",
-    "title": "The.Boys.S05E01-02.1080p.WEB-DL.DUAL.5.1 (brazilian, eng) (2026)\nSeeders: 1 | [Bludv]\n🇧🇷 / 🇺🇸",
-    "fileName": "The.Boys.S05E01-02.1080p.WEB-DL.DUAL.5.1 (brazilian, eng) (2026)",
+    "title": "The.Boys.S05E01-02.1080p.WEB-DL.DUAL.5.1 (2026)\nSeeders: 1 | [Bludv]\n🇧🇷 / 🇺🇸",
+    "fileName": "The.Boys.S05E01-02.1080p.WEB-DL.DUAL.5.1 (2026)",
     "source": "Bludv",
     "indexer": "torrentfilmeshds",
     "indexerLabel": "Torrent Filmes HDs",
@@ -34,13 +34,14 @@
       "type": "series",
       "season": 5,
       "episode": 1,
-      "title": "The.Boys.S05E01-02.1080p.WEB-DL.DUAL.5.1 (brazilian, eng) (2026)",
+      "title": "The.Boys.S05E01-02.1080p.WEB-DL.DUAL.5.1 (2026)",
       "year": 2026,
       "episodeList": [
         1,
         2
       ]
-    }
+    },
+    "packSize": true
   },
   {
     "name": "GuIndex\n1080p",

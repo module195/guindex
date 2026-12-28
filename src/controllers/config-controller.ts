@@ -11,20 +11,21 @@ import { readFileSync } from 'fs';
 import path from 'path';
 
 /**
- * Versão do config-page.js (hash do conteúdo) para a URL do script. O estático
- * tem cache de 1 dia, então a URL precisa mudar quando o arquivo muda.
+ * URL de um script de public/ com a versão (hash do conteúdo). O estático tem
+ * cache de 1 dia, então a URL precisa mudar quando o arquivo muda.
  */
-function configPageScriptUrl(): string {
-  const file = path.resolve('public', 'config-page.js');
+function versionedScriptUrl(name: string): string {
+  const file = path.resolve('public', name);
   try {
     const hash = createHash('sha256').update(readFileSync(file)).digest('hex').slice(0, 12);
-    return `/config-page.js?v=${hash}`;
+    return `/${name}?v=${hash}`;
   } catch (error) {
     console.warn(`[GuIndex] ⚠️ Não li ${file} para versionar o script; cache do navegador pode servir versão antiga:`, error);
-    return '/config-page.js';
+    return `/${name}`;
   }
 }
-const CONFIG_PAGE_SCRIPT_URL = configPageScriptUrl();
+const CONFIG_PAGE_SCRIPT_URL = versionedScriptUrl('config-page.js');
+const QRCODE_SCRIPT_URL = versionedScriptUrl('qrcode.js');
 
 const HTML_ESCAPES: Record<string, string> = {
   '&': '&amp;',
@@ -90,7 +91,7 @@ export class ConfigController {
       behaviorHints: {
         adult: false,
         p2p: false,
-        configurable: !isConfigured,
+        configurable: true,
         configurationRequired: !isConfigured
       },
       config: [
@@ -98,7 +99,7 @@ export class ConfigController {
           key: 'debridProvider',
           type: 'select',
           title: 'Provedor Debrid',
-          description: 'Escolha qual provedor premium sera usado para reproducao.',
+          description: 'Escolha qual provedor premium será usado para reproduzir.',
           options: ['torbox', 'realdebrid'],
           default: 'torbox'
         },
@@ -143,16 +144,17 @@ export class ConfigController {
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>GuIndex - Addon Stremio BR</title>
   <meta name="description" content="Configure o GuIndex para Stremio com TorBox ou Real-Debrid e instale com 1 clique.">
-  <meta property="og:title" content="GuIndex - Configuracao do Addon Stremio">
+  <meta property="og:title" content="GuIndex - Configuração do addon Stremio">
   <meta property="og:description" content="Painel oficial do GuIndex para configurar token, gerar manifest e instalar no Stremio.">
   <meta property="og:type" content="website">
   <meta property="og:url" content="${baseUrl}/configure">
   <meta property="og:image" content="${baseUrl}/logo.png">
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="GuIndex - Configuracao do Addon">
+  <meta name="twitter:title" content="GuIndex - Configuração do addon">
   <meta name="twitter:description" content="Configure e instale o GuIndex no Stremio.">
   <meta name="twitter:image" content="${baseUrl}/logo.png">
   <meta name="theme-color" content="#10b981">
+  <meta name="referrer" content="no-referrer">
   <link rel="icon" type="image/jpeg" href="/logo-144.jpg">
   <style>
     :root {
@@ -278,6 +280,8 @@ export class ConfigController {
       outline: none;
     }
     select:focus, input[type="text"]:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-glow); }
+    input[aria-invalid="true"] { border-color: var(--danger); }
+    .field-error { display: none; font-size: 12px; color: #fca5a5; margin: -6px 0 14px; line-height: 1.5; }
     input::placeholder { color: var(--text-xdim); }
     .btn {
       width: 100%; padding: 11px;
@@ -336,7 +340,7 @@ export class ConfigController {
       padding: 10px 20px; border-radius: 8px;
       font-size: 13px; font-weight: 600;
       opacity: 0; transition: transform 0.3s, opacity 0.3s;
-      z-index: 999;
+      z-index: 1100;
     }
     .toast.show { transform: translateX(-50%) translateY(0); opacity: 1; }
     .modal-backdrop {
@@ -466,21 +470,10 @@ export class ConfigController {
       object-fit: contain;
       padding: 8px;
     }
-    .qr-tag {
-      margin-top: 8px;
-      text-align: center;
-      font-size: 10px;
-      font-weight: 700;
-      letter-spacing: 0.4px;
-      color: var(--text-dim);
-      text-transform: uppercase;
-    }
-    .hint-mini {
-      margin-top: 8px;
-      font-size: 10px;
-      color: var(--text-xdim);
-      text-align: center;
-      line-height: 1.5;
+    /* No celular não dá para escanear a própria tela */
+    @media (hover: none) and (pointer: coarse) {
+      .qr-panel { display: none; }
+      .modal-grid { grid-template-columns: 1fr; }
     }
     @media (max-width: 640px) {
       .card { padding: 22px; }
@@ -515,7 +508,7 @@ export class ConfigController {
           <option value="torbox" ${provider === 'torbox' ? 'selected' : ''}>TorBox</option>
           <option value="realdebrid" ${provider === 'realdebrid' ? 'selected' : ''}>Real-Debrid</option>
         </select>
-        <div class="helper">Servico que vai resolver os magnets em links diretos.</div>
+        <div class="helper">Serviço que baixa o torrent e entrega o vídeo.</div>
       </div>
 
       <div class="form-group" id="rdGroup" style="display:${provider === 'torbox' ? 'none' : 'block'}">
@@ -530,16 +523,23 @@ export class ConfigController {
         <div class="helper"><a href="https://torbox.app/settings" target="_blank" style="color:var(--accent)">Obter token &rarr;</a></div>
       </div>
 
-      <div style="display: flex; flex-direction: column; gap: 8px; margin-top: 12px;">
-        <button type="button" id="installBtn" class="btn">Instalar Addon</button>
-        <div class="helper" style="text-align:center">As opcoes de instalacao aparecem no modal.</div>
-      </div>
+      <div id="tokenError" class="field-error" role="alert"></div>
+
+      <button type="submit" id="installBtn" class="btn">Instalar addon</button>
 
       <div class="info-box" style="margin-top:14px; margin-bottom:0; background:rgba(99,102,241,0.08); border-color:rgba(99,102,241,0.2)">
-        <strong style="color:var(--text); font-size:12px; display:block; margin-bottom:4px">Como configurar rapido</strong>
+        <strong style="color:var(--text); font-size:12px; display:block; margin-bottom:4px">Como configurar</strong>
         1) Escolha o provedor (TorBox ou Real-Debrid).<br>
         2) Cole o token correspondente.<br>
-        3) Clique em "Instalar Addon" e escolha como abrir.
+        3) Clique em "Instalar addon" e escolha como abrir.
+      </div>
+
+      <div class="info-box" style="margin-top:14px; margin-bottom:0">
+        <strong style="color:var(--text); font-size:12px; display:block; margin-bottom:4px">O que os selos querem dizer</strong>
+        <b>TB+</b> ou <b>RD+</b>: já está no debrid e toca na hora.<br>
+        <b>TB⏳</b>: precisa baixar antes; toque, espere alguns minutos e toque de novo.<br>
+        <b>RD</b>: o Real-Debrid não informa; pode tocar na hora ou precisar baixar.<br>
+        As dubladas vêm primeiro, e os selos <b>CAM</b> e <b>3D</b> avisam o que evitar.
       </div>
     </form>
 
@@ -547,7 +547,7 @@ export class ConfigController {
 
     <div class="aio-box">
       <strong>&#128225; URL para AIOStreams</strong>
-      <div class="helper">Clique para copiar. Substitua TOKEN pelo seu token real.</div>
+      <div class="helper">Clique para copiar. Com o token preenchido acima, a URL já sai pronta.</div>
       <code id="aioUrl">${baseUrl}/torbox/TOKEN/manifest.json</code>
     </div>
 
@@ -559,7 +559,7 @@ export class ConfigController {
 
     <div class="footer">
       Feito por <a href="https://github.com/GuickerZ" target="_blank">@GuickerZ</a>
-      &bull; <a href="https://github.com/module195/guindex" target="_blank">Codigo fonte</a>
+      &bull; <a href="https://github.com/module195/guindex" target="_blank">Código fonte</a>
       &bull; <a href="https://github.com/module195/guindex/issues" target="_blank">Reportar bug</a>
     </div>
   </div>
@@ -567,31 +567,28 @@ export class ConfigController {
   <div class="modal-backdrop" id="installModal" aria-hidden="true">
     <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
       <div class="modal-head">
-        <div id="modalTitle" class="modal-title">Instalacao do addon</div>
+        <div id="modalTitle" class="modal-title">Instalar o addon</div>
         <button type="button" class="modal-close" id="closeModal" aria-label="Fechar">&times;</button>
       </div>
       <div class="modal-body">
         <div class="modal-grid">
           <div class="modal-panel">
-            <h3>Windows / Android (App Stremio)</h3>
-            <p>Clique em abrir no app. Se o navegador bloquear, copie a URL e cole manualmente no Stremio.</p>
+            <h3>Neste aparelho</h3>
+            <p>Toque em abrir no Stremio e confirme. Se o app não abrir, copie a URL e, no Stremio, vá em <b>Addons</b>, toque em <b>Adicionar addon</b> (ou cole no campo de busca) e cole a URL.</p>
             <div class="modal-actions">
               <button type="button" class="modal-btn primary" id="openInStremioBtn">Abrir no Stremio</button>
-              <button type="button" class="modal-btn" id="copyFromModalBtn">Copiar URL de instalacao</button>
+              <button type="button" class="modal-btn" id="copyFromModalBtn">Copiar URL de instalação</button>
               <a id="installWebLink" class="modal-btn" href="#" target="_blank" rel="noopener noreferrer">Instalar no Stremio Web</a>
             </div>
             <div id="modalUrl" class="modal-url"></div>
-            <div id="modalHint" class="helper"></div>
           </div>
 
-          <div class="modal-panel">
-            <h3>Android rapido</h3>
-            <p>Escaneie o QR code com o celular para abrir o link de instalacao.</p>
+          <div class="modal-panel qr-panel">
+            <h3>No celular</h3>
+            <p>Aponte a câmera do celular: esta página abre lá, já preenchida. O código leva o seu token, não o mostre a ninguém.</p>
             <div class="qr-shell">
-              <img id="installQr" class="qr" alt="QR code de instalacao">
-              <div class="qr-tag">GuIndex Install</div>
+              <img id="installQr" class="qr" alt="QR code de instalação">
             </div>
-            <div class="hint-mini">No Android, pode aparecer confirmacao para abrir no app Stremio.</div>
           </div>
         </div>
       </div>
@@ -600,6 +597,7 @@ export class ConfigController {
 
   <div class="toast" id="toast"></div>
 
+  <script src="${QRCODE_SCRIPT_URL}"></script>
   <script src="${CONFIG_PAGE_SCRIPT_URL}"></script>
 </body>
 </html>`;

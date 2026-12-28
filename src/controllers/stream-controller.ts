@@ -12,6 +12,7 @@ import { DEFAULT_DEBRID_PROVIDER, type DebridProvider } from '../models/debrid-m
 import { debridBackend, tokensFor, type DebridBackend } from '../services/debrid.js';
 import { SourceService } from '../services/source-service.js';
 import { StreamService } from '../services/stream-service.js';
+import { limitDirectCopies, orderStreams, type OrderedStream } from '../services/stream-order.js';
 import { applyTorrentDetails, needsEpisodeSize } from '../services/torrent-indexer-streams.js';
 import { ConfigService } from '../services/config-service.js';
 import { TorboxService } from '../services/torbox-service.js';
@@ -35,11 +36,6 @@ import {
 // o TorBox lento, a resposta sai sem o selo e a consulta termina em segundo plano.
 // Folga, no fim do orçamento, para montar a resposta depois dessa espera.
 const DEBRID_SAFETY_MS = 200;
-
-/** O stream já está no debrid (selo RD+ ou TB+). */
-function isDebridReady(stream: StremioStream): boolean {
-  return Boolean(stream.behaviorHints?.realDebridReady || stream.behaviorHints?.torboxReady);
-}
 
 /** Resolve `true` se a promise terminar dentro de `ms`, `false` se o prazo vencer antes. */
 export async function finishesWithin(promise: Promise<unknown>, ms: number): Promise<boolean> {
@@ -591,6 +587,11 @@ export class StreamController {
     }
   }
 
+  /** URL pública da instância; sem BASE_URL no env, a origem do pedido. */
+  private publicBase(extra?: StreamRequest['extra']): string {
+    return this.config.baseUrlIsFallback && extra?.requestBaseUrl ? extra.requestBaseUrl : this.resolveBaseUrl;
+  }
+
   /**
    * Monta a resposta com o status de cache que os streams têm agora. Hash ainda
    * sem resposta do debrid, ou pack em cache à espera da lista de arquivos, deixa
@@ -620,84 +621,82 @@ export class StreamController {
     }
 
     let blockedCount = 0;
-    // Link direto não passa pelo debrid: fica fora do corte do TorBox e no fim da lista
-    const directStreams = processableStreams
-      .filter((stream) => stream.direct)
-      .map((stream) => StreamService.createStreamMetadata(stream, stream.url!, { viaDebrid: false }));
-    let streamMetadata: StremioStream[] = processableStreams
+    const toMetadata = (stream: SourceStream): StremioStream | undefined => {
+      const magnet = this.extractStreamMagnet(stream);
+      const isHttpStream = stream.url?.startsWith('https://');
+      const isCached = stream.cached === true;
+
+      const commonOptions = {
+        fallbackMagnet: magnet,
+        forceNotWebReady: !isCached || !selectedToken,
+        debridReady: isCached,
+        debridProvider: backend.provider,
+        viaDebrid: Boolean(selectedToken)
+      };
+
+      if (!selectedToken) {
+        const url = magnet ?? stream.url;
+        if (!url) return undefined;
+        return StreamService.createStreamMetadata(stream, url, commonOptions);
+      }
+
+      if (!backend.playsHttpLinks && !magnet) {
+        console.debug(`[GuIndex] ⏭️ Ignorando stream incompatível sem magnet: ${stream.name ?? stream.title}`);
+        return undefined;
+      }
+
+      const hash = streamInfoHash(stream);
+      if (hash && backend.isBlocked(hash, stream.context)) {
+        blockedCount++;
+        return undefined;
+      }
+
+      const resolveUrl = this.buildResolveUrl({
+        base: this.publicBase(extra),
+        token: selectedToken,
+        magnet,
+        provider: backend.provider,
+        context: stream.context,
+        linkType: isHttpStream ? 'webdl' : 'torrent',
+        originalUrl: isHttpStream ? stream.url : undefined
+      });
+
+      const meta = StreamService.createStreamMetadata(stream, resolveUrl, commonOptions);
+      if (hash) {
+        StreamController.streamOrigins.set(meta, { provider: backend.provider, hash, context: stream.context });
+      }
+      return meta;
+    };
+
+    // Link direto não passa pelo debrid e fica fora do corte do TorBox
+    const directStreams: OrderedStream[] = limitDirectCopies(processableStreams.filter((stream) => stream.direct)).map(
+      (stream) => ({ source: stream, meta: StreamService.createStreamMetadata(stream, stream.url!, { viaDebrid: false }) })
+    );
+    const debridStreams: OrderedStream[] = processableStreams
       .filter((stream) => !stream.direct)
       .map((stream) => {
-        const magnet = this.extractStreamMagnet(stream);
-        const isHttpStream = stream.url?.startsWith('https://');
-        const isCached = stream.cached === true;
-
-        const commonOptions = {
-          fallbackMagnet: magnet,
-          forceNotWebReady: !isCached || !selectedToken,
-          debridReady: isCached,
-          debridProvider: backend.provider,
-          viaDebrid: Boolean(selectedToken)
-        };
-
-        if (!selectedToken) {
-          const url = magnet ?? stream.url;
-          if (!url) return undefined;
-          return StreamService.createStreamMetadata(stream, url, commonOptions);
-        }
-
-        if (!backend.playsHttpLinks && !magnet) {
-          console.debug(`[GuIndex] ⏭️ Ignorando stream incompatível sem magnet: ${stream.name ?? stream.title}`);
-          return undefined;
-        }
-
-        const hash = streamInfoHash(stream);
-        if (hash && backend.isBlocked(hash, stream.context)) {
-          blockedCount++;
-          return undefined;
-        }
-
-        const resolveUrl = this.buildResolveUrl({
-          base: this.config.baseUrlIsFallback && extra?.requestBaseUrl ? extra.requestBaseUrl : this.resolveBaseUrl,
-          token: selectedToken,
-          magnet,
-          provider: backend.provider,
-          context: stream.context,
-          linkType: isHttpStream ? 'webdl' : 'torrent',
-          originalUrl: isHttpStream ? stream.url : undefined
-        });
-
-        const meta = StreamService.createStreamMetadata(stream, resolveUrl, commonOptions);
-        if (hash) {
-          StreamController.streamOrigins.set(meta, { provider: backend.provider, hash, context: stream.context });
-        }
-        return meta;
+        const meta = toMetadata(stream);
+        return meta && { source: stream, meta };
       })
-      .filter((stream): stream is StremioStream => Boolean(stream));
+      .filter((entry): entry is OrderedStream => Boolean(entry));
 
     if (blockedCount > 0) {
       console.info(`[GuIndex] 🚫 ${blockedCount} streams escondidos: arquivo bloqueado pelo ${backend.provider} (infringing_file)`);
     }
 
+    // Os que tocam na hora primeiro; o corte do TorBox guarda o melhor de cada qualidade
+    let torrents = orderStreams(debridStreams, true);
     if (backend.trimsResponse) {
-      streamMetadata = streamMetadata
-        .sort((a, b) => {
-          const aReady = isDebridReady(a) ? 1 : 0;
-          const bReady = isDebridReady(b) ? 1 : 0;
-          if (aReady !== bReady) return bReady - aReady;
-          const aSize = (a.behaviorHints as any)?.videoSize ?? 0;
-          const bSize = (b.behaviorHints as any)?.videoSize ?? 0;
-          return bSize - aSize;
-        });
-      streamMetadata = StreamController.limitKeepingEachQuality(streamMetadata, this.torboxStreamLimit);
+      const kept = new Set(
+        StreamController.limitKeepingEachQuality(torrents.map((entry) => entry.meta), this.torboxStreamLimit)
+      );
+      torrents = torrents.filter((entry) => kept.has(entry.meta));
     }
-
-    streamMetadata.sort((a, b) => {
-      const aReady = isDebridReady(a) ? 1 : 0;
-      const bReady = isDebridReady(b) ? 1 : 0;
-      return bReady - aReady;
-    });
-
-    streamMetadata.push(...directStreams);
+    const directCounts = Boolean(selectedToken) && backend.trimsResponse;
+    const streamMetadata = orderStreams([...torrents, ...directStreams], directCounts).map((entry) => entry.meta);
+    if (selectedToken && backend.isTokenRefused(selectedToken)) {
+      streamMetadata.unshift(StreamService.refusedTokenNotice(this.publicBase(extra), backend.provider, selectedToken));
+    }
 
     console.info(`[GuIndex] 📤 Entrega final: ${streamMetadata.length} streams formatados enviados ao Stremio`);
     const response = { streams: streamMetadata };

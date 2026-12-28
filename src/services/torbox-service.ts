@@ -14,7 +14,7 @@ import { ConfigService } from './config-service.js';
 import { magnetHexHash } from '../utils/btih.js';
 import { parsePositiveInt } from '../utils/env.js';
 import type { StreamContext } from '../models/source-model.js';
-import type { DebridFile, DebridTorrentDetails, DirectLink } from '../models/debrid-model.js';
+import { DebridAuthError, type DebridFile, type DebridTorrentDetails, type DirectLink } from '../models/debrid-model.js';
 import { TorboxClient, type CheckCachedItem, type TorboxFile, type TorboxTorrent, type TorboxWebDl } from './torbox-client.js';
 import { timedSleep } from './playback-timing.js';
 import { BoundedMap } from '../utils/bounded-map.js';
@@ -49,6 +49,8 @@ export interface TorboxAvailability {
 // Timeout da consulta ao checkcached. Fica bem acima do que o /stream espera por
 // ela: quem pediu desiste no próprio prazo, e a consulta termina em segundo plano
 // e enche o cache de disponibilidade para o próximo pedido.
+/** Quanto tempo a recusa de um token vale sem perguntar de novo. */
+const REFUSED_TOKEN_TTL_MS = 5 * 60 * 1000;
 const CHECK_CACHED_TIMEOUT_MS = parsePositiveInt(process.env.TORBOX_CHECKCACHED_TIMEOUT_MS, 15_000);
 
 /** Lista da conta: hash minúsculo → id (para reaproveitar no play) e os itens crus (biblioteca). */
@@ -88,6 +90,10 @@ export interface TorboxDirectResult extends DirectLink {
 export class TorboxService {
   private static readonly INSTANT_AVAILABILITY_TTL_MS = 5 * 60 * 1000; // 5 min
   /** Por hash; teto para não crescer sem limite (o TTL é conferido na leitura) */
+  /** Tokens que o TorBox recusou, com o vencimento da marca; com teto, porque qualquer um inventa um token */
+  private static refusedTokens = new BoundedMap<string, number>(500);
+  /** Contas que ganharam um torrent pelo play depois da última lista lida */
+  private static outdatedLibraries = new BoundedMap<string, true>(500);
   private static availabilityCache = new BoundedMap<string, AvailabilityCacheEntry>(50_000);
   /** Consultas em andamento, por token + hash: a falha da chave de outro usuário não vale para a sua. */
   private static availabilityInFlight = new Map<string, AvailabilityInFlight>();
@@ -184,7 +190,7 @@ export class TorboxService {
       for (let i = 0; i < toFetch.length; i += TorboxService.CHECK_CACHED_CHUNK) {
         const chunk = toFetch.slice(i, i + TorboxService.CHECK_CACHED_CHUNK);
         const entries: AvailabilityInFlight[] = [];
-        const lookup = this.lookupChunk(client, chunk);
+        const lookup = this.lookupChunk(client, token, chunk);
         // Sem resposta (nem erro) a tempo, sai uma segunda consulta do mesmo lote,
         // só com os hashes que o cache de disponibilidade ainda não sabe (a consulta
         // antiga, ou a de outra chave, pode ter respondido os outros). Ela não sai
@@ -206,7 +212,7 @@ export class TorboxService {
             const startedAt = Date.now();
             for (const entry of entries) entry.startedAt = startedAt;
             resolve(
-              this.lookupChunk(client, missing).then((found) => {
+              this.lookupChunk(client, token, missing).then((found) => {
                 if (found) for (const h of missing) answers.set(h, found.has(h));
                 return answers;
               })
@@ -253,8 +259,17 @@ export class TorboxService {
     return { cached, unknown };
   }
 
+  private static noteRefusal(token: string, error: unknown): void {
+    if (error instanceof DebridAuthError) this.refusedTokens.set(token, Date.now() + REFUSED_TOKEN_TTL_MS);
+  }
+
+  /** O TorBox recusou este token há pouco (inválido ou vencido). */
+  static isTokenRefused(token: string): boolean {
+    return (this.refusedTokens.get(token) ?? 0) > Date.now();
+  }
+
   /** Uma consulta ao checkcached; `undefined` quando ela falha (não é "não cacheado"). */
-  private static lookupChunk(client: TorboxClient, chunk: string[]): Promise<Set<string> | undefined> {
+  private static lookupChunk(client: TorboxClient, token: string, chunk: string[]): Promise<Set<string> | undefined> {
     return client
       .checkTorrentsCached(chunk, false, CHECK_CACHED_TIMEOUT_MS)
       .then((items) => {
@@ -269,9 +284,11 @@ export class TorboxService {
           if (size !== undefined || name) this.torrentInfo.set(h, { size, name });
         }
         this.updateAvailabilityCache(chunk, found, Date.now());
+        this.refusedTokens.delete(token);
         return found;
       })
       .catch((error: unknown) => {
+        this.noteRefusal(token, error);
         console.warn(`[TorBox] checkcached falhou (${chunk.length} hashes):`, error);
         return undefined;
       });
@@ -451,7 +468,8 @@ export class TorboxService {
       console.debug('[TorBox] no link after attempts, returning configured wait video fallback');
       return this.placeholderResult();
     } catch (err) {
-      console.debug('[TorBox] error in processMagnetToDirectUrl', err);
+      if (err instanceof DebridAuthError) throw err;
+      console.warn(`[TorBox] play falhou; vai o vídeo de espera: ${err instanceof Error ? err.message : String(err)}`);
       return this.placeholderResult();
     }
   }
@@ -476,6 +494,8 @@ export class TorboxService {
     if (hash) {
       TorboxService.accountTorrents.last(this.token)?.torrents.set(hash, torrent_id);
     }
+    // "Minha TorBox" relê a conta na próxima abertura e mostra o filme recém-tocado
+    TorboxService.outdatedLibraries.set(this.token, true);
     return torrent_id;
   }
 
@@ -484,6 +504,7 @@ export class TorboxService {
    * cache que o play usa para reaproveitar torrents.
    */
   static async accountLibrary(token: string): Promise<TorboxTorrent[]> {
+    if (this.outdatedLibraries.delete(token)) this.accountTorrents.expire(token);
     const { items } = await this.loadAccount(token);
     return items.filter(isLibraryReady);
   }
@@ -539,6 +560,10 @@ export class TorboxService {
         };
         this.accountTorrents.set(token, snapshot);
         return snapshot;
+      }).catch((error: unknown) => {
+        // Com todos os hashes já no cache de disponibilidade, só esta chamada leva o token
+        this.noteRefusal(token, error);
+        throw error;
       })
     );
   }

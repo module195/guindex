@@ -9,7 +9,7 @@ import path from 'path';
 import { ConfigController } from '../controllers/config-controller.js';
 import { StreamController, type SearchOrigin } from '../controllers/stream-controller.js';
 import { ConfigService } from '../services/config-service.js';
-import { DebridBlockedError } from '../models/debrid-model.js';
+import { DebridAuthError, DebridBlockedError } from '../models/debrid-model.js';
 import { debridBackend } from '../services/debrid.js';
 import { StreamService } from '../services/stream-service.js';
 import { publicClientIp } from '../services/client-ip.js';
@@ -115,7 +115,8 @@ export function setupRoutes() {
     });
     return selection.provider === 'torbox' && LIBRARY_CATALOG_ENABLED ? selection.torboxToken : undefined;
   };
-  const LIBRARY_CACHE_CONTROL = 'private, max-age=60';
+  // Curto: quem acabou de tocar volta ao catálogo para achar o filme
+  const LIBRARY_CACHE_CONTROL = 'private, max-age=10';
 
   const handleLibraryCatalog = async (req: FastifyRequest, reply: FastifyReply) => {
     const { provider = '', token = '', type, id, extra } = req.params as Record<string, string | undefined>;
@@ -190,6 +191,28 @@ export function setupRoutes() {
       );
   });
 
+  // O Stremio abre <caminho do addon>/configure no botão "Configurar" do addon
+  // instalado: a página vem com o provedor e o token dele, para trocar o token.
+  const sendInstalledConfig = (req: FastifyRequest, reply: FastifyReply) => {
+    const selection = debridSelectionFor(req, req.params as { provider?: string; token?: string });
+    return reply
+      .header('cache-control', 'no-store')
+      .type('text/html')
+      .send(
+        configController.generateConfigHTML(
+          {
+            debridProvider: selection.provider,
+            realdebridToken: selection.realdebridToken,
+            torboxToken: selection.torboxToken
+          },
+          true,
+          ConfigService.requestOrigin(req.headers, req.protocol)
+        )
+      );
+  };
+  fastify.get('/:token/configure', sendInstalledConfig);
+  fastify.get('/:provider/:token/configure', sendInstalledConfig);
+
   fastify.get('/', async (req, reply) => {
     const prefill = privateConfigPrefill();
     reply
@@ -203,7 +226,8 @@ export function setupRoutes() {
     reply: FastifyReply,
     selection: ReturnType<typeof debridSelectionFor>,
     type: string,
-    id: string
+    id: string,
+    routeToken?: { token: string }
   ) => {
     const fresh = (req.query as any)?.fresh;
     try {
@@ -217,11 +241,22 @@ export function setupRoutes() {
       };
       let origin: SearchOrigin = 'fresh';
       const result = await streamController.handleStreamRequest({ type, id, extra }, (value) => { origin = value; });
+      // Token curto demais é ignorado, e a lista sairia em P2P sem dizer o motivo
+      const tooShort = routeToken && !selection.token && !StreamController.envDebridTokens();
+      const base = config.baseUrlIsFallback ? extra.requestBaseUrl ?? config.baseUrl : config.baseUrl;
+      const body = tooShort
+        ? {
+            streams: [
+              StreamService.refusedTokenNotice(base, selection.provider ?? 'torbox', routeToken.token),
+              ...result.streams
+            ]
+          }
+        : result;
       reply
         .header('cache-control', StreamController.cacheControlFor(result, { type, id }))
         .header('x-guindex-search', StreamController.searchSummary(result, origin, { type, id }))
         .header('x-guindex-request', currentRequestId() ?? '')
-        .send(result);
+        .send(body);
     } catch (error) {
       // o caminho pode trazer o token do debrid ou a chave do addon: loga só o pedido
       console.error(`[GuIndex] ❌ Erro no endpoint de stream (${type}/${id}): ${error instanceof Error ? error.message : 'Unknown error'}`);
@@ -262,7 +297,7 @@ export function setupRoutes() {
       return;
     }
 
-    await sendStreams(req, reply, debridSelectionFor(req, { provider, token }), type, id);
+    await sendStreams(req, reply, debridSelectionFor(req, { provider, token }), type, id, { token });
   });
 
   const respondProbeSuccess = (reply: FastifyReply) => {
@@ -321,6 +356,11 @@ export function setupRoutes() {
       if (error instanceof DebridBlockedError) {
         // 451: o debrid recusou o arquivo por denúncia; outro play não vai funcionar
         reply.status(451).send({ error: 'infringing_file', message: error.userMessage });
+        return;
+      }
+      if (error instanceof DebridAuthError) {
+        console.warn(`[GuIndex] 🔑 Play com token recusado: ${error.message}`);
+        redirectTo(config.refusedTokenVideoUrl);
         return;
       }
       console.error(`[GuIndex] ❌ Erro no processamento do magnet: ${error instanceof Error ? error.message : 'Unknown error'}`);
@@ -459,10 +499,9 @@ export function setupRoutes() {
     };
   });
 
-  fastify.get('/placeholder/downloading.mp4', async (_req, reply) => {
-    reply.type('video/mp4');
-    reply.sendFile('downloading.mp4');
-  });
+  for (const video of ['downloading.mp4', 'token-invalido.mp4']) {
+    fastify.get(`/placeholder/${video}`, (_req, reply) => reply.sendFile(video));
+  }
 
   // Health check para Docker/Render/Kubernetes
   fastify.get('/health', async (req, reply) => {

@@ -85,7 +85,9 @@ test('catálogo: mais recentes primeiro, busca, ações e paginação', async (t
   assert.equal(all[0].posterShape, 'landscape');
 
   const az = (await app.inject({ url: `${base}/genre=${encodeURIComponent('Título A-Z')}.json` })).json().metas;
-  assert.deepEqual(az.map((m) => m.name), [LIBRARY[2].name, LIBRARY[0].name, SERIES.name]);
+  assert.deepEqual(az.map((m) => m.name), ['Ainda Estou Aqui 2024', 'Duna Parte Dois 2024', 'Lupin S04']);
+
+  assert.ok(az[2].description.includes(SERIES.name), 'o nome do torrent vai na descrição');
 
   const search = (await app.inject({ url: `${base}/search=duna.json` })).json().metas;
   assert.deepEqual(search.map((m) => m.id), ['gdxlib:1']);
@@ -107,7 +109,7 @@ test('meta: um vídeo por arquivo de vídeo, em ordem de episódio', async (t) =
   const app = setupRoutes();
   t.after(() => app.close());
   const meta = (await app.inject({ url: `/torbox/${TOKEN}/meta/other/gdxlib:2.json` })).json().meta;
-  assert.equal(meta.name, SERIES.name);
+  assert.equal(meta.name, 'Lupin S04');
   assert.deepEqual(
     meta.videos.map((v) => [v.id, v.season, v.episode]),
     [['gdxlib:2:1', 4, 1], ['gdxlib:2:0', 4, 2]],
@@ -176,4 +178,15 @@ test('pontuação da busca e ids', () => {
   assert.deepEqual(lib.parseLibraryId('gdxlib:12'), { torrentId: 12, fileId: undefined });
   assert.equal(lib.parseLibraryId('gdxlib:12:../x'), undefined);
   assert.equal(lib.parseLibraryId('tt123'), undefined);
+});
+
+test('nome do item sem o carimbo do site nem as marcas do arquivo', () => {
+  for (const [raw, name] of [
+    ['COMOEUBAIXO.COM..BLURAY.MKV.-DUBLADO-DUAL-AUDIO-..Matrix 1999 (4K) WWW.BLUDV.COM', 'Matrix 1999'],
+    ['WWW.BLUDV.TV - Duna Parte Dois 2024 (1080p)', 'Duna Parte Dois 2024'],
+    ['Dual 2022 1080p', 'Dual 2022'],
+    ['2160p', '2160p'],
+  ]) {
+    assert.equal(lib.displayName(raw), name);
+  }
 });

@@ -27,6 +27,14 @@ export class DebridBlockedError extends Error {
   }
 }
 
+/** O debrid recusou o token (inválido, vencido ou de outra conta). */
+export class DebridAuthError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'DebridAuthError';
+  }
+}
+
 /** Arquivo de um torrent, como o debrid o lista. */
 export interface DebridFile {
   path: string;

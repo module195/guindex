@@ -191,14 +191,34 @@ function formatDate(time: number): string | undefined {
   return new Date(time).toISOString().slice(0, 10).split('-').reverse().join('/');
 }
 
+/**
+ * Nome do item na grade do catálogo: título, temporada ou ano, em vez do nome cru
+ * ("COMOEUBAIXO.COM..BLURAY.MKV.-DUBLADO-..Matrix 1999 (4K) WWW.BLUDV.COM"). O nome
+ * original vai na descrição.
+ */
+export function displayName(rawName: string): string {
+  const cleaned = parser
+    .cleanIndexerTitle(rawName.replace(/^\[[^\]]*\]\s*/, '').replace(/\[?\b(?:www\.)?[a-z0-9-]{3,}\.(?:com|net|org|tv|xyz|info|site|online)(?:\.br)?\b\]?/gi, ' '))
+    .replace(/\.(?:mkv|mp4|avi)$/i, '')
+    .replace(/[._]+/g, ' ')
+    .replace(/^[\s\-–.[\](){}]+/, '')
+    .replace(/^(?:(?:blu-?ray|mkv|dublado|dual|[aá]udio|torrent)[\s\-.]+){2,}/i, '')
+    .trim();
+  const end = cleaned.search(/[\s([-]+(?:2160p|1080p|720p|480p|4k|web(?:-?dl|rip)?|blu-?ray|bdrip|brrip|hdtv|hdrip|dvdrip|dual|dublado|legendado|pt-?br|x26[45]|h\.?26[45])\b/i);
+  const title = (end > 0 ? cleaned.slice(0, end) : cleaned).replace(/[\s\-–([]+$/, '').replace(/\s+/g, ' ').trim();
+  return title.length >= 2 ? title : rawName;
+}
+
 function toPreview(item: TorboxTorrent): MetaPreview {
-  const name = item.name ?? `Torrent ${item.id}`;
+  const rawName = item.name ?? `Torrent ${item.id}`;
+  const name = displayName(rawName);
   const parts: string[] = [];
   if (item.size) parts.push(`📦 ${parser.formatSize(item.size)}`);
   const date = formatDate(addedAt(item));
   if (date) parts.push(`📅 ${date}`);
-  const quality = parser.inferQualityFromTitle(name);
+  const quality = parser.inferQualityFromTitle(rawName);
   if (quality) parts.push(`🖥️ ${quality}`);
+  if (name !== rawName) parts.push(`📄 ${rawName}`);
   return {
     id: `${LIBRARY_ID_PREFIX}${item.id}`,
     type: LIBRARY_TYPE,

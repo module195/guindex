@@ -65,6 +65,10 @@ test('hash fora da conta cria o torrent uma vez; o play seguinte reaproveita', a
   assert.equal((await new TorboxService('token-novo').processMagnetToDirectUrl(magnet)).url, 'https://cdn.example/51.mkv');
   assert.equal(created, 1);
   assert.equal(listed, 1, 'a lista da conta fica em cache entre plays');
+  await TorboxService.accountLibrary('token-novo');
+  assert.equal(listed, 2, '"Minha TorBox" relê a conta depois de um play que criou torrent');
+  await TorboxService.accountLibrary('token-novo');
+  assert.equal(listed, 2);
 });
 
 test('falha ao listar a conta não impede o play', async () => {

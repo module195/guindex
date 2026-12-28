@@ -13,6 +13,8 @@ const { StreamController } = await import('../dist/controllers/stream-controller
 const { SourceService } = await import('../dist/services/source-service.js');
 const { RealDebridService } = await import('../dist/services/realdebrid-service.js');
 const { TorboxService } = await import('../dist/services/torbox-service.js');
+// Sem isto, o token falso iria ao TorBox de verdade e voltaria recusado
+TorboxService.accountLibrary = async () => [];
 const { notifyLateResults, markLateResultsPending } = await import('../dist/services/torrent-indexer-shared.js');
 
 const original = {

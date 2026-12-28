@@ -1,7 +1,7 @@
 /**
  * Episódios citados num nome de release ou arquivo no formato SxxEyy, inclusive
  * em cadeia: "S06E01-02-03", "S01E05-06-07-08", "S02E01-E05", "S02E01 ao 05",
- * "S01E01E02E03", "S03E04 e 05". Dois números ligados por traço, "a", "ao", "à"
+ * "S01E01E02E03", "S03E04 e 05", "S02E01 02 03 04". Dois números ligados por traço, "a", "ao", "à"
  * ou "até" são uma faixa; três ou mais, ou ligados por "e", são uma lista.
  *
  * Lê o texto com "." e "_" trocados por espaço. Devolve conjunto vazio quando
@@ -38,6 +38,18 @@ export function episodesInName(value: string): Set<number> {
     if (first > 0) episodes.add(first);
     for (const link of links) {
       if (link.value > 0) episodes.add(link.value);
+    }
+
+    // "S02E01 02 03 04": lista separada por espaço. Só números seguidos, para
+    // "S02E01 10 bit" e "S01E05 24 fps" não virarem episódios.
+    let last = links[links.length - 1]?.value ?? first;
+    let rest = text.slice(match.index + match[0].length);
+    for (;;) {
+      const next = /^\s(\d{2})(?=\s|$)/.exec(rest);
+      if (!next || Number(next[1]) !== last + 1) break;
+      last++;
+      episodes.add(last);
+      rest = rest.slice(next[0].length);
     }
   }
 

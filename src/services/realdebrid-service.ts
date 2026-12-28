@@ -17,7 +17,7 @@ import { ConfigService } from './config-service.js';
 import { timeStep, timedSleep } from './playback-timing.js';
 import type { TorrentInfo, MagnetResponse, UnrestrictResponse } from '../models/realdebrid-model.js';
 import type { StreamContext } from '../models/source-model.js';
-import { DebridBlockedError, type DirectLink } from '../models/debrid-model.js';
+import { DebridAuthError, DebridBlockedError, type DirectLink } from '../models/debrid-model.js';
 import { BoundedMap } from '../utils/bounded-map.js';
 import { TokenCache } from '../utils/token-cache.js';
 import { debridApiToken } from './access-key.js';
@@ -67,7 +67,7 @@ function realDebridError(prefix: string, statusCode: number, body: string): Erro
   if (parsed?.error_code === RD_INFRINGING_FILE_CODE || parsed?.error === 'infringing_file') {
     return new RealDebridBlockedError(message);
   }
-  return new Error(message);
+  return statusCode === 401 ? new DebridAuthError(message) : new Error(message);
 }
 
 export class RealDebridService {
@@ -278,6 +278,11 @@ export class RealDebridService {
     }
 
     return this.accountHashesCache.shared(token, () => this.fetchAccountDownloadedTorrents(token));
+  }
+
+  /** O Real-Debrid recusou este token há pouco (401/403 em /torrents). */
+  static isTokenRefused(token: string): boolean {
+    return (this.accountTorrentsDisabledUntil.get(token) ?? 0) > Date.now();
   }
 
   /** Lista da conta; `undefined` quando ela não veio (o 401/403 conta como conta vazia). */

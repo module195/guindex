@@ -87,7 +87,13 @@ export class TorrentIndexerProvider extends BaseSourceProvider {
     const startedAt = Date.now();
     const forceFresh = options?.forceFresh === true;
     const parsed = this.parser.parseId(id);
-    const metaLookupId = parsed.imdbId ?? parsed.query ?? (id || '').split(':')[0] ?? id;
+    // Sem IMDb não há título nem ano para conferir: "kitsu:7442:1" virava uma busca por
+    // "kitsu", e um id qualquer trazia filmes sem relação.
+    if (!parsed.imdbId) {
+      console.info(`[GuIndex] ⏭️ Id sem IMDb, sem busca no torrent-indexer: ${type}/${id.slice(0, 60)}`);
+      return [];
+    }
+    const metaLookupId = parsed.imdbId;
     const reqId = currentRequestId() ?? newRequestId();
     // Preenchido depois do metadado; os logs do multi por IMDb já saem com o reqId
     const context: MatchContext = { parsed, type, targetTitles: [], reqId, logName: id };
@@ -167,10 +173,6 @@ export class TorrentIndexerProvider extends BaseSourceProvider {
 
     displayTitles = [...new Set(displayTitles)];
 
-    if (parsed.query && !displayTitles.includes(parsed.query)) {
-      displayTitles.push(parsed.query);
-    }
-
     const targetTitle = displayTitles[0];
     const releaseYear = this.parser.extractReleaseYear(meta);
     const runtimeSeconds = this.parser.extractRuntimeSeconds(meta);
@@ -230,6 +232,8 @@ export class TorrentIndexerProvider extends BaseSourceProvider {
       logName: targetTitle || queries[0] || id,
       releaseYear,
       episodeTitle,
+      absoluteEpisode: this.parser.absoluteEpisode(meta, parsed.season, parsed.episode),
+      seasonYear: this.parser.seasonYear(meta, parsed.season),
       runtimeSeconds,
     });
 
@@ -417,6 +421,8 @@ export class TorrentIndexerProvider extends BaseSourceProvider {
             ? this.parser.findEpisodeTitle(late[0], parsed.season, parsed.episode)
             : undefined;
         context.episodeTitle = lateEpisodeTitle;
+        context.absoluteEpisode = this.parser.absoluteEpisode(late[0], parsed.season, parsed.episode);
+        context.seasonYear = this.parser.seasonYear(late[0], parsed.season);
         const before = streams.length;
         streams.push(
           ...this.streamBuilder.collectStreamsFromTorrents(
