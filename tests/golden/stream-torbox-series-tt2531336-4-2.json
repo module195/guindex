@@ -36,7 +36,7 @@
       "behaviorHints": {
         "videoSize": 9083855831,
         "torboxReady": true,
-        "bingeGroup": "starck filmes|torbox|e0bd6b939a13644237518abf0412f57f09bdcb88",
+        "bingeGroup": "guindex|torbox|e0bd6b939a13644237518abf0412f57f09bdcb88",
         "seeders": 37,
         "indexer": "Rede Torrent",
         "service": "torbox",
@@ -75,7 +75,7 @@
       "behaviorHints": {
         "videoSize": 6839735419,
         "torboxReady": true,
-        "bingeGroup": "redestorrents|torbox|829160119aa195c8c5372f331538b205675eb07c",
+        "bingeGroup": "guindex|torbox|829160119aa195c8c5372f331538b205675eb07c",
         "indexer": "BluDV",
         "publishDate": "2026-10-24T00:17:54.000Z",
         "service": "torbox",
@@ -103,7 +103,7 @@
       "behaviorHints": {
         "videoSize": 2254857830,
         "torboxReady": true,
-        "bingeGroup": "example|torbox|8888888888888888888888888888888888888888",
+        "bingeGroup": "guindex|torbox|8888888888888888888888888888888888888888",
         "seeders": 5,
         "indexer": "BeTor",
         "service": "torbox",
@@ -132,7 +132,7 @@
         "videoSize": 2254857830,
         "torboxReady": false,
         "notWebReady": true,
-        "bingeGroup": "example|torbox|9999999999999999999999999999999999999999",
+        "bingeGroup": "guindex|torbox|9999999999999999999999999999999999999999",
         "seeders": 5,
         "indexer": "BeTor",
         "service": "torbox",

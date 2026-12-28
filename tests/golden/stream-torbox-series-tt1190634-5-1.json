@@ -22,7 +22,7 @@
       "behaviorHints": {
         "videoSize": 2147483648,
         "torboxReady": true,
-        "bingeGroup": "example|torbox|2222222222222222222222222222222222222222",
+        "bingeGroup": "guindex|torbox|2222222222222222222222222222222222222222",
         "seeders": 5,
         "indexer": "BeTor",
         "folderName": "x",
@@ -55,7 +55,7 @@
         "videoSize": 1825361101,
         "torboxReady": false,
         "notWebReady": true,
-        "bingeGroup": "example|torbox|3333333333333333333333333333333333333333",
+        "bingeGroup": "guindex|torbox|3333333333333333333333333333333333333333",
         "seeders": 5,
         "indexer": "BeTor",
         "folderName": "x",
@@ -96,7 +96,7 @@
       "behaviorHints": {
         "torboxReady": false,
         "notWebReady": true,
-        "bingeGroup": "bludv|torbox|2f0d75179c730a14ca2c9739c2df337629b9cfa9",
+        "bingeGroup": "guindex|torbox|2f0d75179c730a14ca2c9739c2df337629b9cfa9",
         "seeders": 1,
         "indexer": "Torrent Filmes HDs",
         "publishDate": "2026-05-20T12:50:49.000Z",

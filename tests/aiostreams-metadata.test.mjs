@@ -485,3 +485,24 @@ test('label e site do /sources?v=2 vencem as tabelas fixas', () => {
     TorrentIndexerProvider.indexerCatalogCache = previous;
   }
 });
+
+test('B4: bingeGroup é o mesmo para o mesmo torrent, qualquer que seja o site', () => {
+  const metadata = (stream, debridProvider = 'torbox') =>
+    StreamService.createStreamMetadata({ ...packFile, infoHash: HASH, ...stream }, 'https://guindex.example/resolve/abc', { debridProvider });
+  const group = (stream, provider) => metadata(stream, provider).behaviorHints.bingeGroup;
+
+  const comando = group({ source: 'Comando' });
+  assert.equal(group({ source: 'Bludv' }), comando);
+  assert.equal(group({ source: 'Bludv', infoHash: HASH.toUpperCase() }), comando);
+  assert.equal(group({ source: 'Comando', fileIdx: 1 }), comando, 'outro episódio do mesmo pack');
+  assert.equal(comando.split('|').at(-1), HASH, 'o hash fica no fim');
+
+  assert.notEqual(group({ source: 'Comando', infoHash: 'f'.repeat(40) }), comando);
+  assert.notEqual(group({ source: 'Comando' }, 'realdebrid'), comando);
+  assert.equal(group({ infoHash: undefined }), undefined, 'sem hash não há grupo');
+
+  // Sem site conhecido, o indexer segue sendo o host da página, nunca o "guindex" do grupo
+  const unnamed = metadata({ source: undefined, indexer: undefined, indexerLabel: undefined, detailUrl: 'https://site.example/x' });
+  assert.equal(unnamed.behaviorHints.bingeGroup, comando);
+  assert.equal(unnamed.behaviorHints.indexer, 'site.example');
+});
