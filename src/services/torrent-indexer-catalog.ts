@@ -208,6 +208,14 @@ export class IndexerCatalogClient {
     return fromCatalog ?? this.parser.indexerLabel(slug);
   }
 
+  /** Nome do site da página de detalhes, com a mesma grafia do indexer que o raspa. */
+  siteLabel(torrent: TorrentLike): string | undefined {
+    const details = (torrent as Record<string, unknown>).details;
+    const key = typeof details === 'string' && details.startsWith('http') ? siteKey(details) : undefined;
+    const slug = key && this.getDomainToIndexerMap()[key];
+    return slug ? this.indexerLabel(this.parser.normalizeIndexerSlug(slug)) : undefined;
+  }
+
   extractIndexerRawName(torrent: TorrentLike): string | undefined {
     const record = torrent as Record<string, unknown>;
     const candidate =

@@ -107,6 +107,7 @@ test('torrent novo pronto na conta invalida a resposta guardada do título', asy
   await settle();
   assert.deepEqual(await hashes(), [OLD.hash, NEW.hash]);
   assert.ok(searchCalls > searches, 'biblioteca maior refaz a busca');
+  await settle(); // com o multi ainda aberto, a próxima abertura esperaria por ele
 });
 
 test('hit do cache não espera releitura lenta da lista e loga quando ela falha', async (t) => {

@@ -157,15 +157,59 @@ export function detectReleaseLanguages(releaseName: string): string[] {
   return Array.from(found);
 }
 
+/** Primeiro país do Cinemeta → idioma original. Os países de vários idiomas ficam de fora. */
+const COUNTRY_LANGUAGES: Record<string, string> = {
+  'united states': 'English',
+  usa: 'English',
+  'united kingdom': 'English',
+  uk: 'English',
+  australia: 'English',
+  'new zealand': 'English',
+  ireland: 'English',
+  brazil: 'Portuguese',
+  portugal: 'Portuguese',
+  japan: 'Japanese',
+  'south korea': 'Korean',
+  france: 'French',
+  spain: 'Spanish',
+  mexico: 'Spanish',
+  argentina: 'Spanish',
+  colombia: 'Spanish',
+  chile: 'Spanish',
+  italy: 'Italian',
+  germany: 'German',
+  'west germany': 'German',
+  russia: 'Russian',
+  'soviet union': 'Russian',
+  denmark: 'Danish',
+  sweden: 'Swedish',
+  norway: 'Norwegian',
+  poland: 'Polish',
+  turkey: 'Turkish',
+  thailand: 'Thai',
+  china: 'Chinese',
+};
+
+/** Idioma original do título pelo campo country do Cinemeta ("Brazil, France"). */
+export function originalLanguageOf(country: unknown): string | undefined {
+  if (typeof country !== 'string') return undefined;
+  return COUNTRY_LANGUAGES[(country.split(',')[0] ?? '').trim().toLowerCase()];
+}
+
 // Marcas de áudio em português e de legenda, para conferir o audio[] contra o nome do release.
 const PT_AUDIO_MARKER = /\b(pt ?br|brazilian|portuguese|portugues|dublado|dublada|dub|nacional|(dual|multi)( ?audio)?)\b/;
+const DUAL_MARKER = /\b(dual|multi)( ?audio)?\b/;
+/** Só dublado: sem o DUAL que diz que o áudio original vem junto. */
+const DUBBED_ONLY_MARKER = /\b(dublado|dublada)\b/;
+/** "Multi Sub" são várias legendas, não vários áudios. */
+const MULTI_SUBS = /\bmulti ?(?:sub|subs|subtitles?|legendas?)\b/g;
 const SUBTITLE_MARKER = /\b(legendado|legendada|leg|subbed)\b/;
 const NATIONAL_MARKER = /\bnacional\b/;
 /**
  * Grupos internacionais que publicam o áudio original. Num release deles sem marca de
  * áudio em português, o "Português" do audio[] é da página (o DUAL do mesmo post).
  */
-const INTERNATIONAL_GROUP = /[-[](yts|yify|rarbg|tgx|galaxyrg|eztv|ethel|flux|ntb|psa|evo|sparks|aoc|cmrg|ion10|ggez|nogrp|megusta|qxr|tigole|ghd|successfulcrab|rartv|kogi|stuttershit)\b|\bkorsub\b/i;
+const INTERNATIONAL_GROUP = /[-[](yts|yify|rarbg|tgx|galaxyrg|eztv|ethel|flux|ntb|psa|evo|sparks|aoc|cmrg|ion10|ggez|nogrp|megusta|qxr|tigole|ghd|successfulcrab|rartv|kogi|stuttershit|cm)\b|\bkorsub\b/i;
 /** Fansubs e batches de anime: a lista de códigos entre colchetes é de legendas, o áudio é japonês. */
 const SUBTITLE_LIST_MARKER = /\b(erai raws|subsplease|horriblesubs|multiple subtitles?)\b/;
 const DUBBED_MARKER = /\b(dublado|dublada|dub|multi dub|dual|multi ?audio)\b/;
@@ -198,11 +242,39 @@ export function stripAudioSuffix(title: string): string {
  * aparecia como Português. Sem marca de áudio PT no nome, legenda ou outro
  * idioma nomeado tiram Português; NACIONAL fica só com Português.
  */
-export function reconcileAudioWithRelease(languages: string[], releaseName: string): string[] {
-  const text = tokenize(stripAudioSuffix(releaseName));
+export function reconcileAudioWithRelease(languages: string[], releaseName: string, originalLanguage?: string): string[] {
+  const text = tokenize(stripAudioSuffix(releaseName)).replace(MULTI_SUBS, 'subbed');
   if (!text || languages.length === 0) {
     return languages;
   }
+  const checked = checkPortuguese(languages, releaseName, text, originalLanguage);
+  return checked.includes('Portuguese')
+    ? checkDubbedPair(checked, text, originalLanguage)
+    : checkOriginal(checked, text, originalLanguage);
+}
+
+/** Dublado sozinho, dublado com o original ("DUAL") ou filme brasileiro. */
+function checkDubbedPair(languages: string[], text: string, originalLanguage: string | undefined): string[] {
+  // Filme brasileiro: o "dual" e o inglês são da página
+  if (originalLanguage === 'Portuguese') return ['Portuguese'];
+  const named = detectReleaseLanguages(text).some((language) => language !== 'Portuguese');
+  if (DUAL_MARKER.test(text)) {
+    if (!originalLanguage) return languages;
+    if (languages.length === 1) return ['Portuguese', originalLanguage];
+    // O inglês do DUAL é suposição da fonte quando a obra é de outro país
+    const english = languages.length === 2 && languages.includes('English') && !/\b(english|eng|ingles)\b/.test(text);
+    return english ? ['Portuguese', originalLanguage] : languages;
+  }
+  return DUBBED_ONLY_MARKER.test(text) && !named ? ['Portuguese'] : languages;
+}
+
+/** Legendado de obra que não é em inglês: o inglês do audio[] é o padrão da fonte. */
+function checkOriginal(languages: string[], text: string, originalLanguage: string | undefined): string[] {
+  const assumed = languages.length === 1 && languages[0] === 'English' && !/\b(english|eng|ingles)\b/.test(text);
+  return assumed && SUBTITLE_MARKER.test(text) && originalLanguage ? [originalLanguage] : languages;
+}
+
+function checkPortuguese(languages: string[], releaseName: string, text: string, originalLanguage: string | undefined): string[] {
 
   if (SUBTITLE_LIST_MARKER.test(text) && !DUBBED_MARKER.test(text)) {
     return ['Japanese'];
@@ -212,7 +284,9 @@ export function reconcileAudioWithRelease(languages: string[], releaseName: stri
   if (NATIONAL_MARKER.test(text) && named.length === 0) {
     return ['Portuguese'];
   }
-  if (PT_AUDIO_MARKER.test(text) || !languages.includes('Portuguese')) {
+  // "MULTi 1080p HDTS LEGENDADO": o MULTi sozinho não diz que um dos áudios é português
+  const subtitledMulti = SUBTITLE_MARKER.test(text) && !PT_AUDIO_MARKER.test(text.replace(/\bmulti\b(?! ?audio)/g, ''));
+  if ((PT_AUDIO_MARKER.test(text) && !subtitledMulti) || !languages.includes('Portuguese')) {
     return languages;
   }
   if (!SUBTITLE_MARKER.test(text) && named.length === 0 && !INTERNATIONAL_GROUP.test(releaseName)) {
@@ -223,7 +297,7 @@ export function reconcileAudioWithRelease(languages: string[], releaseName: stri
   if (withoutPt.length > 0) {
     return withoutPt;
   }
-  return named.length > 0 ? named : ['English'];
+  return named.length > 0 ? named : [originalLanguage ?? 'English'];
 }
 
 /** Algum dos nomes (release ou página) diz que é legendado. */

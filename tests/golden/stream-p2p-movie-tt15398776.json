@@ -1,8 +1,8 @@
 {
   "streams": [
     {
-      "name": "GuIndex 🇧🇷\n4K",
-      "title": "Oppenheimer 2023 2160p 4K HDR DUAL\n\n🔊 Áudio em português",
+      "name": "GuIndex 🇧🇷\n4K · Example",
+      "title": "Oppenheimer 2023 2160p 4K HDR DUAL\n\n🔊 Dublado em português + áudio original\n🎞️ HDR\n🌐 Sem debrid: baixa por P2P neste aparelho",
       "url": "magnet:?xt=urn:btih:7777777777777777777777777777777777777777&dn=x",
       "infoHash": "7777777777777777777777777777777777777777",
       "sources": [
@@ -21,7 +21,7 @@
         "videoSize": 23622320128,
         "notWebReady": true,
         "realDebridReady": false,
-        "bingeGroup": "guindex|realdebrid|7777777777777777777777777777777777777777",
+        "bingeGroup": "guindex|realdebrid|4K|pt|normal",
         "fallbackMagnet": "magnet:?xt=urn:btih:7777777777777777777777777777777777777777&dn=x",
         "seeders": 90,
         "indexer": "BeTor",
@@ -29,8 +29,8 @@
       }
     },
     {
-      "name": "GuIndex 🇧🇷 🇺🇸\n4K",
-      "title": "Oppenheimer 2023 BluRay 2160p x265 IMAX DV HDR DUAL 5 1\n\n🔊 Dublado em português + inglês",
+      "name": "GuIndex 🇧🇷 🇺🇸\n4K · Baixa Rápido",
+      "title": "Oppenheimer 2023 BluRay 2160p x265 IMAX DV HDR DUAL 5 1\n\n🔊 Dublado em português + inglês\n🎞️ Dolby Vision · HDR · BluRay\n🌐 Sem debrid: baixa por P2P neste aparelho",
       "url": "magnet:?xt=urn:btih:8c6a496187daad1610e9d08071ca8bea73005a1a&dn=VAMOSTORRENT.COM..MKV.Oppenheimer%202023%20BluRay%202160p%20x265%20IMAX%20DV%20HDR%20DUAL%205.1&tr=udp%3A%2F%2Ftracker.openbittorrent.com%3A80%2Fannounce&tr=udp%3A%2F%2Ftracker.opentrackr.org%3A1337%2Fannounce&tr=udp%3A%2F%2Fp4p.arenabg.com%3A1337%2Fannounce&tr=udp%3A%2F%2Fretracker.hotplug.ru%3A2710%2Fannounce&tr=http%3A%2F%2Ftracker.bt4g.com%3A2095%2Fannounce&tr=http%3A%2F%2Fbt.okmp3.ru%3A2710%2Fannounce&tr=udp%3A%2F%2Ftracker.torrent.eu.org%3A451%2Fannounce&tr=http%3A%2F%2Ftracker.mywaifu.best%3A6969%2Fannounce&tr=udp%3A%2F%2Fttk2.nbaonlineservice.com%3A6969%2Fannounce&tr=http%3A%2F%2Ftracker.privateseedbox.xyz%3A2710%2Fannounce&tr=udp%3A%2F%2Fevan.im%3A6969%2Fannounce",
       "infoHash": "8c6a496187daad1610e9d08071ca8bea73005a1a",
       "sources": [
@@ -59,7 +59,7 @@
       "behaviorHints": {
         "notWebReady": true,
         "realDebridReady": false,
-        "bingeGroup": "guindex|realdebrid|8c6a496187daad1610e9d08071ca8bea73005a1a",
+        "bingeGroup": "guindex|realdebrid|4K|pt|normal",
         "fallbackMagnet": "magnet:?xt=urn:btih:8c6a496187daad1610e9d08071ca8bea73005a1a&dn=VAMOSTORRENT.COM..MKV.Oppenheimer%202023%20BluRay%202160p%20x265%20IMAX%20DV%20HDR%20DUAL%205.1&tr=udp%3A%2F%2Ftracker.openbittorrent.com%3A80%2Fannounce&tr=udp%3A%2F%2Ftracker.opentrackr.org%3A1337%2Fannounce&tr=udp%3A%2F%2Fp4p.arenabg.com%3A1337%2Fannounce&tr=udp%3A%2F%2Fretracker.hotplug.ru%3A2710%2Fannounce&tr=http%3A%2F%2Ftracker.bt4g.com%3A2095%2Fannounce&tr=http%3A%2F%2Fbt.okmp3.ru%3A2710%2Fannounce&tr=udp%3A%2F%2Ftracker.torrent.eu.org%3A451%2Fannounce&tr=http%3A%2F%2Ftracker.mywaifu.best%3A6969%2Fannounce&tr=udp%3A%2F%2Fttk2.nbaonlineservice.com%3A6969%2Fannounce&tr=http%3A%2F%2Ftracker.privateseedbox.xyz%3A2710%2Fannounce&tr=udp%3A%2F%2Fevan.im%3A6969%2Fannounce",
         "seeders": 77,
         "indexer": "Rede Torrent",
@@ -68,8 +68,8 @@
       }
     },
     {
-      "name": "GuIndex 🇧🇷 🇺🇸\n1080p",
-      "title": "Oppenheimer 2023 WEB-DL 1080p x264 FULLHD DUAL 5 1\n\n🔊 Dublado em português + inglês",
+      "name": "GuIndex 🇧🇷 🇺🇸\n1080p · Baixa Rápido",
+      "title": "Oppenheimer 2023 WEB-DL 1080p x264 FULLHD DUAL 5 1\n\n🔊 Dublado em português + inglês\n🎞️ WEB-DL\n🌐 Sem debrid: baixa por P2P neste aparelho",
       "url": "magnet:?xt=urn:btih:7c8eea88d675d711a09fbd829bdf9a34aa3a1977&dn=VAMOSTORRENT.COM..MKV.Oppenheimer%202023%20WEB-DL%201080p%20x264%20FULLHD%20DUAL%205.1&tr=udp%3A%2F%2Ftracker.openbittorrent.com%3A80%2Fannounce&tr=udp%3A%2F%2Ftracker.opentrackr.org%3A1337%2Fannounce&tr=udp%3A%2F%2Fp4p.arenabg.com%3A1337%2Fannounce&tr=udp%3A%2F%2Fretracker.hotplug.ru%3A2710%2Fannounce&tr=http%3A%2F%2Ftracker.bt4g.com%3A2095%2Fannounce&tr=http%3A%2F%2Fbt.okmp3.ru%3A2710%2Fannounce&tr=udp%3A%2F%2Ftracker.torrent.eu.org%3A451%2Fannounce&tr=http%3A%2F%2Ftracker.mywaifu.best%3A6969%2Fannounce&tr=udp%3A%2F%2Fttk2.nbaonlineservice.com%3A6969%2Fannounce&tr=http%3A%2F%2Ftracker.privateseedbox.xyz%3A2710%2Fannounce&tr=udp%3A%2F%2Fevan.im%3A6969%2Fannounce",
       "infoHash": "7c8eea88d675d711a09fbd829bdf9a34aa3a1977",
       "sources": [
@@ -98,7 +98,7 @@
       "behaviorHints": {
         "notWebReady": true,
         "realDebridReady": false,
-        "bingeGroup": "guindex|realdebrid|7c8eea88d675d711a09fbd829bdf9a34aa3a1977",
+        "bingeGroup": "guindex|realdebrid|1080p|pt|normal",
         "fallbackMagnet": "magnet:?xt=urn:btih:7c8eea88d675d711a09fbd829bdf9a34aa3a1977&dn=VAMOSTORRENT.COM..MKV.Oppenheimer%202023%20WEB-DL%201080p%20x264%20FULLHD%20DUAL%205.1&tr=udp%3A%2F%2Ftracker.openbittorrent.com%3A80%2Fannounce&tr=udp%3A%2F%2Ftracker.opentrackr.org%3A1337%2Fannounce&tr=udp%3A%2F%2Fp4p.arenabg.com%3A1337%2Fannounce&tr=udp%3A%2F%2Fretracker.hotplug.ru%3A2710%2Fannounce&tr=http%3A%2F%2Ftracker.bt4g.com%3A2095%2Fannounce&tr=http%3A%2F%2Fbt.okmp3.ru%3A2710%2Fannounce&tr=udp%3A%2F%2Ftracker.torrent.eu.org%3A451%2Fannounce&tr=http%3A%2F%2Ftracker.mywaifu.best%3A6969%2Fannounce&tr=udp%3A%2F%2Fttk2.nbaonlineservice.com%3A6969%2Fannounce&tr=http%3A%2F%2Ftracker.privateseedbox.xyz%3A2710%2Fannounce&tr=udp%3A%2F%2Fevan.im%3A6969%2Fannounce",
         "seeders": 10,
         "indexer": "BluDV",
@@ -107,8 +107,8 @@
       }
     },
     {
-      "name": "GuIndex 🇧🇷 🇺🇸\n1080p",
-      "title": "Oppenheimer 2023 BluRay 1080p x264 DUAL 5 1\n\n🔊 Dublado em português + inglês",
+      "name": "GuIndex 🇧🇷 🇺🇸\n1080p · Baixa Rápido",
+      "title": "Oppenheimer 2023 BluRay 1080p x264 DUAL 5 1\n\n🔊 Dublado em português + inglês\n🎞️ BluRay\n🌐 Sem debrid: baixa por P2P neste aparelho",
       "url": "magnet:?xt=urn:btih:5fe29883af17567a6e92d927875c0e9fd7fe2887&dn=VAMOSTORRENT.COM..MKV.Oppenheimer%202023%20BluRay%201080p%20x264%20DUAL%205.1&tr=udp%3A%2F%2Ftracker.openbittorrent.com%3A80%2Fannounce&tr=udp%3A%2F%2Ftracker.opentrackr.org%3A1337%2Fannounce&tr=udp%3A%2F%2Fp4p.arenabg.com%3A1337%2Fannounce&tr=udp%3A%2F%2Fretracker.hotplug.ru%3A2710%2Fannounce&tr=http%3A%2F%2Ftracker.bt4g.com%3A2095%2Fannounce&tr=http%3A%2F%2Fbt.okmp3.ru%3A2710%2Fannounce&tr=udp%3A%2F%2Ftracker.torrent.eu.org%3A451%2Fannounce&tr=http%3A%2F%2Ftracker.mywaifu.best%3A6969%2Fannounce&tr=udp%3A%2F%2Fttk2.nbaonlineservice.com%3A6969%2Fannounce&tr=http%3A%2F%2Ftracker.privateseedbox.xyz%3A2710%2Fannounce&tr=udp%3A%2F%2Fevan.im%3A6969%2Fannounce",
       "infoHash": "5fe29883af17567a6e92d927875c0e9fd7fe2887",
       "sources": [
@@ -137,7 +137,7 @@
       "behaviorHints": {
         "notWebReady": true,
         "realDebridReady": false,
-        "bingeGroup": "guindex|realdebrid|5fe29883af17567a6e92d927875c0e9fd7fe2887",
+        "bingeGroup": "guindex|realdebrid|1080p|pt|normal",
         "fallbackMagnet": "magnet:?xt=urn:btih:5fe29883af17567a6e92d927875c0e9fd7fe2887&dn=VAMOSTORRENT.COM..MKV.Oppenheimer%202023%20BluRay%201080p%20x264%20DUAL%205.1&tr=udp%3A%2F%2Ftracker.openbittorrent.com%3A80%2Fannounce&tr=udp%3A%2F%2Ftracker.opentrackr.org%3A1337%2Fannounce&tr=udp%3A%2F%2Fp4p.arenabg.com%3A1337%2Fannounce&tr=udp%3A%2F%2Fretracker.hotplug.ru%3A2710%2Fannounce&tr=http%3A%2F%2Ftracker.bt4g.com%3A2095%2Fannounce&tr=http%3A%2F%2Fbt.okmp3.ru%3A2710%2Fannounce&tr=udp%3A%2F%2Ftracker.torrent.eu.org%3A451%2Fannounce&tr=http%3A%2F%2Ftracker.mywaifu.best%3A6969%2Fannounce&tr=udp%3A%2F%2Fttk2.nbaonlineservice.com%3A6969%2Fannounce&tr=http%3A%2F%2Ftracker.privateseedbox.xyz%3A2710%2Fannounce&tr=udp%3A%2F%2Fevan.im%3A6969%2Fannounce",
         "seeders": 3,
         "indexer": "Baixa Rápido",
@@ -146,8 +146,8 @@
       }
     },
     {
-      "name": "GuIndex 🇺🇸 🇮🇹\n4K",
-      "title": "Oppenheimer 2023 IMAX 4K HDR DV 2160p BDRip Ita Eng x265 NAHOM LEGENDADO\n\n🔊 Áudio: inglês, italiano, legendado",
+      "name": "GuIndex 🇺🇸 🇮🇹\n4K · Baixa Rápido",
+      "title": "Oppenheimer 2023 IMAX 4K HDR DV 2160p BDRip Ita Eng x265 NAHOM LEGENDADO\n\n🔊 Áudio: inglês, italiano, legendado\n🎞️ Dolby Vision · HDR · BluRay\n🌐 Sem debrid: baixa por P2P neste aparelho",
       "url": "magnet:?xt=urn:btih:83dd9a21c093c8b5293695574810329cd714f7fa&dn=VAMOSTORRENT.COM..MKV.-LEGENDADO-..Oppenheimer.2023.IMAX.4K.HDR.DV.2160p.BDRip%20Ita%20Eng%20x265-NAHOM&tr=udp%3A%2F%2Ftracker.torrent.eu.org%3A451%2Fannounce&tr=udp%3A%2F%2Ftracker.opentrackr.org%3A1337%2Fannounce&tr=udp%3A%2F%2Fp4p.arenabg.com%3A1337%2Fannounce&tr=udp%3A%2F%2Fretracker.hotplug.ru%3A2710%2Fannounce&tr=http%3A%2F%2Ftracker.bt4g.com%3A2095%2Fannounce&tr=http%3A%2F%2Fbt.okmp3.ru%3A2710%2Fannounce&tr=http%3A%2F%2Ftracker.mywaifu.best%3A6969%2Fannounce&tr=udp%3A%2F%2Fttk2.nbaonlineservice.com%3A6969%2Fannounce&tr=http%3A%2F%2Ftracker.privateseedbox.xyz%3A2710%2Fannounce&tr=udp%3A%2F%2Fevan.im%3A6969%2Fannounce",
       "infoHash": "83dd9a21c093c8b5293695574810329cd714f7fa",
       "sources": [
@@ -175,7 +175,7 @@
       "behaviorHints": {
         "notWebReady": true,
         "realDebridReady": false,
-        "bingeGroup": "guindex|realdebrid|83dd9a21c093c8b5293695574810329cd714f7fa",
+        "bingeGroup": "guindex|realdebrid|4K|original|normal",
         "fallbackMagnet": "magnet:?xt=urn:btih:83dd9a21c093c8b5293695574810329cd714f7fa&dn=VAMOSTORRENT.COM..MKV.-LEGENDADO-..Oppenheimer.2023.IMAX.4K.HDR.DV.2160p.BDRip%20Ita%20Eng%20x265-NAHOM&tr=udp%3A%2F%2Ftracker.torrent.eu.org%3A451%2Fannounce&tr=udp%3A%2F%2Ftracker.opentrackr.org%3A1337%2Fannounce&tr=udp%3A%2F%2Fp4p.arenabg.com%3A1337%2Fannounce&tr=udp%3A%2F%2Fretracker.hotplug.ru%3A2710%2Fannounce&tr=http%3A%2F%2Ftracker.bt4g.com%3A2095%2Fannounce&tr=http%3A%2F%2Fbt.okmp3.ru%3A2710%2Fannounce&tr=http%3A%2F%2Ftracker.mywaifu.best%3A6969%2Fannounce&tr=udp%3A%2F%2Fttk2.nbaonlineservice.com%3A6969%2Fannounce&tr=http%3A%2F%2Ftracker.privateseedbox.xyz%3A2710%2Fannounce&tr=udp%3A%2F%2Fevan.im%3A6969%2Fannounce",
         "seeders": 59,
         "indexer": "Baixarapido",
@@ -184,8 +184,8 @@
       }
     },
     {
-      "name": "GuIndex 🇺🇸\n4K",
-      "title": "Oppenheimer 2023 2160p UHD Bluray REMUX HDR10 HEVC DTS HD MA 5 1 GHD[TGx] LEGENDADO\n\n🔊 Áudio: inglês, legendado",
+      "name": "GuIndex 🇺🇸\n4K · Baixa Rápido",
+      "title": "Oppenheimer 2023 2160p UHD Bluray REMUX HDR10 HEVC DTS HD MA 5 1 GHD[TGx] LEGENDADO\n\n🔊 Áudio: inglês, legendado\n🎞️ HDR · BluRay sem compressão (REMUX)\n🌐 Sem debrid: baixa por P2P neste aparelho",
       "url": "magnet:?xt=urn:btih:edef9b0fc91c9ccdf5b3e43f6cc5278160e81dd5&dn=VAMOSTORRENT.COM..MKV.-LEGENDADO-..Oppenheimer.2023.2160p.UHD.Bluray.REMUX.HDR10.HEVC.DTS-HD.MA.5.1-GHD%5BTGx%5D&tr=udp%3A%2F%2Fopen.stealth.si%3A80%2Fannounce&tr=udp%3A%2F%2Ftracker.opentrackr.org%3A1337%2Fannounce&tr=udp%3A%2F%2Fp4p.arenabg.com%3A1337%2Fannounce&tr=udp%3A%2F%2Fretracker.hotplug.ru%3A2710%2Fannounce&tr=http%3A%2F%2Ftracker.bt4g.com%3A2095%2Fannounce&tr=http%3A%2F%2Fbt.okmp3.ru%3A2710%2Fannounce&tr=udp%3A%2F%2Ftracker.torrent.eu.org%3A451%2Fannounce&tr=http%3A%2F%2Ftracker.mywaifu.best%3A6969%2Fannounce&tr=udp%3A%2F%2Fttk2.nbaonlineservice.com%3A6969%2Fannounce&tr=http%3A%2F%2Ftracker.privateseedbox.xyz%3A2710%2Fannounce&tr=udp%3A%2F%2Fevan.im%3A6969%2Fannounce",
       "infoHash": "edef9b0fc91c9ccdf5b3e43f6cc5278160e81dd5",
       "sources": [
@@ -213,7 +213,7 @@
       "behaviorHints": {
         "notWebReady": true,
         "realDebridReady": false,
-        "bingeGroup": "guindex|realdebrid|edef9b0fc91c9ccdf5b3e43f6cc5278160e81dd5",
+        "bingeGroup": "guindex|realdebrid|4K|original|normal",
         "fallbackMagnet": "magnet:?xt=urn:btih:edef9b0fc91c9ccdf5b3e43f6cc5278160e81dd5&dn=VAMOSTORRENT.COM..MKV.-LEGENDADO-..Oppenheimer.2023.2160p.UHD.Bluray.REMUX.HDR10.HEVC.DTS-HD.MA.5.1-GHD%5BTGx%5D&tr=udp%3A%2F%2Fopen.stealth.si%3A80%2Fannounce&tr=udp%3A%2F%2Ftracker.opentrackr.org%3A1337%2Fannounce&tr=udp%3A%2F%2Fp4p.arenabg.com%3A1337%2Fannounce&tr=udp%3A%2F%2Fretracker.hotplug.ru%3A2710%2Fannounce&tr=http%3A%2F%2Ftracker.bt4g.com%3A2095%2Fannounce&tr=http%3A%2F%2Fbt.okmp3.ru%3A2710%2Fannounce&tr=udp%3A%2F%2Ftracker.torrent.eu.org%3A451%2Fannounce&tr=http%3A%2F%2Ftracker.mywaifu.best%3A6969%2Fannounce&tr=udp%3A%2F%2Fttk2.nbaonlineservice.com%3A6969%2Fannounce&tr=http%3A%2F%2Ftracker.privateseedbox.xyz%3A2710%2Fannounce&tr=udp%3A%2F%2Fevan.im%3A6969%2Fannounce",
         "seeders": 96,
         "indexer": "Torrent Filmes HDs",
@@ -222,8 +222,8 @@
       }
     },
     {
-      "name": "GuIndex 🇺🇸\n1080p",
-      "title": "Oppenheimer (2023) [1080p] [BluRay] [5 1] [YTS MX] LEGENDADO\n\n🔊 Áudio: inglês, legendado",
+      "name": "GuIndex 🇺🇸\n1080p · Baixa Rápido",
+      "title": "Oppenheimer (2023) [1080p] [BluRay] [5 1] [YTS MX] LEGENDADO\n\n🔊 Áudio: inglês, legendado\n🎞️ BluRay\n🌐 Sem debrid: baixa por P2P neste aparelho",
       "url": "magnet:?xt=urn:btih:ec34c231dde3e92d8d26a17c223152c8541295aa&dn=VAMOSTORRENT.COM..MP4.-LEGENDADO-..Oppenheimer%20(2023)%20%5B1080p%5D%20%5BBluRay%5D%20%5B5.1%5D%20%5BYTS.MX%5D&tr=udp%3A%2F%2Ftracker.opentrackr.org%3A1337%2Fannounce&tr=udp%3A%2F%2Fp4p.arenabg.com%3A1337%2Fannounce&tr=udp%3A%2F%2Fretracker.hotplug.ru%3A2710%2Fannounce&tr=http%3A%2F%2Ftracker.bt4g.com%3A2095%2Fannounce&tr=http%3A%2F%2Fbt.okmp3.ru%3A2710%2Fannounce&tr=udp%3A%2F%2Ftracker.torrent.eu.org%3A451%2Fannounce&tr=http%3A%2F%2Ftracker.mywaifu.best%3A6969%2Fannounce&tr=udp%3A%2F%2Fttk2.nbaonlineservice.com%3A6969%2Fannounce&tr=http%3A%2F%2Ftracker.privateseedbox.xyz%3A2710%2Fannounce&tr=udp%3A%2F%2Fevan.im%3A6969%2Fannounce",
       "infoHash": "ec34c231dde3e92d8d26a17c223152c8541295aa",
       "sources": [
@@ -250,7 +250,7 @@
       "behaviorHints": {
         "notWebReady": true,
         "realDebridReady": false,
-        "bingeGroup": "guindex|realdebrid|ec34c231dde3e92d8d26a17c223152c8541295aa",
+        "bingeGroup": "guindex|realdebrid|1080p|original|normal",
         "fallbackMagnet": "magnet:?xt=urn:btih:ec34c231dde3e92d8d26a17c223152c8541295aa&dn=VAMOSTORRENT.COM..MP4.-LEGENDADO-..Oppenheimer%20(2023)%20%5B1080p%5D%20%5BBluRay%5D%20%5B5.1%5D%20%5BYTS.MX%5D&tr=udp%3A%2F%2Ftracker.opentrackr.org%3A1337%2Fannounce&tr=udp%3A%2F%2Fp4p.arenabg.com%3A1337%2Fannounce&tr=udp%3A%2F%2Fretracker.hotplug.ru%3A2710%2Fannounce&tr=http%3A%2F%2Ftracker.bt4g.com%3A2095%2Fannounce&tr=http%3A%2F%2Fbt.okmp3.ru%3A2710%2Fannounce&tr=udp%3A%2F%2Ftracker.torrent.eu.org%3A451%2Fannounce&tr=http%3A%2F%2Ftracker.mywaifu.best%3A6969%2Fannounce&tr=udp%3A%2F%2Fttk2.nbaonlineservice.com%3A6969%2Fannounce&tr=http%3A%2F%2Ftracker.privateseedbox.xyz%3A2710%2Fannounce&tr=udp%3A%2F%2Fevan.im%3A6969%2Fannounce",
         "seeders": 68,
         "indexer": "Baixa Rápido",
@@ -259,8 +259,8 @@
       }
     },
     {
-      "name": "GuIndex 🇺🇸\n1080p",
-      "title": "Oppenheimer 2023 1080p BluRay DD5 1 x264 GalaxyRG[TGx] LEGENDADO\n\n🔊 Áudio: inglês, legendado",
+      "name": "GuIndex 🇺🇸\n1080p · Baixa Rápido",
+      "title": "Oppenheimer 2023 1080p BluRay DD5 1 x264 GalaxyRG[TGx] LEGENDADO\n\n🔊 Áudio: inglês, legendado\n🎞️ BluRay\n🌐 Sem debrid: baixa por P2P neste aparelho",
       "url": "magnet:?xt=urn:btih:491aa0e19cbdb03b100961db82315c08643a6139&dn=VAMOSTORRENT.COM..MKV.-LEGENDADO-..Oppenheimer.2023.1080p.BluRay.DD5.1.x264-GalaxyRG%5BTGx%5D&tr=udp%3A%2F%2Fopen.stealth.si%3A80%2Fannounce&tr=udp%3A%2F%2Ftracker.opentrackr.org%3A1337%2Fannounce&tr=udp%3A%2F%2Fp4p.arenabg.com%3A1337%2Fannounce&tr=udp%3A%2F%2Fretracker.hotplug.ru%3A2710%2Fannounce&tr=http%3A%2F%2Ftracker.bt4g.com%3A2095%2Fannounce&tr=http%3A%2F%2Fbt.okmp3.ru%3A2710%2Fannounce&tr=udp%3A%2F%2Ftracker.torrent.eu.org%3A451%2Fannounce&tr=http%3A%2F%2Ftracker.mywaifu.best%3A6969%2Fannounce&tr=udp%3A%2F%2Fttk2.nbaonlineservice.com%3A6969%2Fannounce&tr=http%3A%2F%2Ftracker.privateseedbox.xyz%3A2710%2Fannounce&tr=udp%3A%2F%2Fevan.im%3A6969%2Fannounce",
       "infoHash": "491aa0e19cbdb03b100961db82315c08643a6139",
       "sources": [
@@ -288,7 +288,7 @@
       "behaviorHints": {
         "notWebReady": true,
         "realDebridReady": false,
-        "bingeGroup": "guindex|realdebrid|491aa0e19cbdb03b100961db82315c08643a6139",
+        "bingeGroup": "guindex|realdebrid|1080p|original|normal",
         "fallbackMagnet": "magnet:?xt=urn:btih:491aa0e19cbdb03b100961db82315c08643a6139&dn=VAMOSTORRENT.COM..MKV.-LEGENDADO-..Oppenheimer.2023.1080p.BluRay.DD5.1.x264-GalaxyRG%5BTGx%5D&tr=udp%3A%2F%2Fopen.stealth.si%3A80%2Fannounce&tr=udp%3A%2F%2Ftracker.opentrackr.org%3A1337%2Fannounce&tr=udp%3A%2F%2Fp4p.arenabg.com%3A1337%2Fannounce&tr=udp%3A%2F%2Fretracker.hotplug.ru%3A2710%2Fannounce&tr=http%3A%2F%2Ftracker.bt4g.com%3A2095%2Fannounce&tr=http%3A%2F%2Fbt.okmp3.ru%3A2710%2Fannounce&tr=udp%3A%2F%2Ftracker.torrent.eu.org%3A451%2Fannounce&tr=http%3A%2F%2Ftracker.mywaifu.best%3A6969%2Fannounce&tr=udp%3A%2F%2Fttk2.nbaonlineservice.com%3A6969%2Fannounce&tr=http%3A%2F%2Ftracker.privateseedbox.xyz%3A2710%2Fannounce&tr=udp%3A%2F%2Fevan.im%3A6969%2Fannounce",
         "seeders": 105,
         "indexer": "BluDV",
@@ -297,8 +297,8 @@
       }
     },
     {
-      "name": "GuIndex 🇺🇸\n1080p",
-      "title": "Oppenheimer 2023 1080p Bluray REMUX AVC DTS HD MA 5 1 GHD[TGx] LEGENDADO\n\n🔊 Áudio: inglês, legendado",
+      "name": "GuIndex 🇺🇸\n1080p · Baixa Rápido",
+      "title": "Oppenheimer 2023 1080p Bluray REMUX AVC DTS HD MA 5 1 GHD[TGx] LEGENDADO\n\n🔊 Áudio: inglês, legendado\n🎞️ BluRay sem compressão (REMUX)\n🌐 Sem debrid: baixa por P2P neste aparelho",
       "url": "magnet:?xt=urn:btih:1ab0d640db74e472fe74452861b40a1b5f0c1450&dn=VAMOSTORRENT.COM..MKV.-LEGENDADO-..Oppenheimer.2023.1080p.Bluray.REMUX.AVC.DTS-HD.MA.5.1-GHD%5BTGx%5D&tr=udp%3A%2F%2Fopen.stealth.si%3A80%2Fannounce&tr=udp%3A%2F%2Ftracker.opentrackr.org%3A1337%2Fannounce&tr=udp%3A%2F%2Fp4p.arenabg.com%3A1337%2Fannounce&tr=udp%3A%2F%2Fretracker.hotplug.ru%3A2710%2Fannounce&tr=http%3A%2F%2Ftracker.bt4g.com%3A2095%2Fannounce&tr=http%3A%2F%2Fbt.okmp3.ru%3A2710%2Fannounce&tr=udp%3A%2F%2Ftracker.torrent.eu.org%3A451%2Fannounce&tr=http%3A%2F%2Ftracker.mywaifu.best%3A6969%2Fannounce&tr=udp%3A%2F%2Fttk2.nbaonlineservice.com%3A6969%2Fannounce&tr=http%3A%2F%2Ftracker.privateseedbox.xyz%3A2710%2Fannounce&tr=udp%3A%2F%2Fevan.im%3A6969%2Fannounce",
       "infoHash": "1ab0d640db74e472fe74452861b40a1b5f0c1450",
       "sources": [
@@ -326,7 +326,7 @@
       "behaviorHints": {
         "notWebReady": true,
         "realDebridReady": false,
-        "bingeGroup": "guindex|realdebrid|1ab0d640db74e472fe74452861b40a1b5f0c1450",
+        "bingeGroup": "guindex|realdebrid|1080p|original|normal",
         "fallbackMagnet": "magnet:?xt=urn:btih:1ab0d640db74e472fe74452861b40a1b5f0c1450&dn=VAMOSTORRENT.COM..MKV.-LEGENDADO-..Oppenheimer.2023.1080p.Bluray.REMUX.AVC.DTS-HD.MA.5.1-GHD%5BTGx%5D&tr=udp%3A%2F%2Fopen.stealth.si%3A80%2Fannounce&tr=udp%3A%2F%2Ftracker.opentrackr.org%3A1337%2Fannounce&tr=udp%3A%2F%2Fp4p.arenabg.com%3A1337%2Fannounce&tr=udp%3A%2F%2Fretracker.hotplug.ru%3A2710%2Fannounce&tr=http%3A%2F%2Ftracker.bt4g.com%3A2095%2Fannounce&tr=http%3A%2F%2Fbt.okmp3.ru%3A2710%2Fannounce&tr=udp%3A%2F%2Ftracker.torrent.eu.org%3A451%2Fannounce&tr=http%3A%2F%2Ftracker.mywaifu.best%3A6969%2Fannounce&tr=udp%3A%2F%2Fttk2.nbaonlineservice.com%3A6969%2Fannounce&tr=http%3A%2F%2Ftracker.privateseedbox.xyz%3A2710%2Fannounce&tr=udp%3A%2F%2Fevan.im%3A6969%2Fannounce",
         "seeders": 22,
         "indexer": "Rede Torrent",
@@ -335,8 +335,8 @@
       }
     },
     {
-      "name": "GuIndex 🇺🇸\n720p",
-      "title": "Oppenheimer 2023 720p BluRay 999MB x264 GalaxyRG[TGx] LEGENDADO\n\n🔊 Áudio: inglês, legendado",
+      "name": "GuIndex 🇺🇸\n720p · Baixa Rápido",
+      "title": "Oppenheimer 2023 720p BluRay 999MB x264 GalaxyRG[TGx] LEGENDADO\n\n🔊 Áudio: inglês, legendado\n🎞️ BluRay\n🌐 Sem debrid: baixa por P2P neste aparelho",
       "url": "magnet:?xt=urn:btih:7371eac8768e61968eb13991278976041d92785a&dn=VAMOSTORRENT.COM..MKV.-LEGENDADO-..Oppenheimer.2023.720p.BluRay.999MB.x264-GalaxyRG%5BTGx%5D&tr=udp%3A%2F%2Fopen.stealth.si%3A80%2Fannounce&tr=udp%3A%2F%2Ftracker.opentrackr.org%3A1337%2Fannounce&tr=udp%3A%2F%2Fp4p.arenabg.com%3A1337%2Fannounce&tr=udp%3A%2F%2Fretracker.hotplug.ru%3A2710%2Fannounce&tr=http%3A%2F%2Ftracker.bt4g.com%3A2095%2Fannounce&tr=http%3A%2F%2Fbt.okmp3.ru%3A2710%2Fannounce&tr=udp%3A%2F%2Ftracker.torrent.eu.org%3A451%2Fannounce&tr=http%3A%2F%2Ftracker.mywaifu.best%3A6969%2Fannounce&tr=udp%3A%2F%2Fttk2.nbaonlineservice.com%3A6969%2Fannounce&tr=http%3A%2F%2Ftracker.privateseedbox.xyz%3A2710%2Fannounce&tr=udp%3A%2F%2Fevan.im%3A6969%2Fannounce",
       "infoHash": "7371eac8768e61968eb13991278976041d92785a",
       "sources": [
@@ -366,7 +366,7 @@
         "videoSize": 1047527424,
         "notWebReady": true,
         "realDebridReady": false,
-        "bingeGroup": "guindex|realdebrid|7371eac8768e61968eb13991278976041d92785a",
+        "bingeGroup": "guindex|realdebrid|720p|original|normal",
         "fallbackMagnet": "magnet:?xt=urn:btih:7371eac8768e61968eb13991278976041d92785a&dn=VAMOSTORRENT.COM..MKV.-LEGENDADO-..Oppenheimer.2023.720p.BluRay.999MB.x264-GalaxyRG%5BTGx%5D&tr=udp%3A%2F%2Fopen.stealth.si%3A80%2Fannounce&tr=udp%3A%2F%2Ftracker.opentrackr.org%3A1337%2Fannounce&tr=udp%3A%2F%2Fp4p.arenabg.com%3A1337%2Fannounce&tr=udp%3A%2F%2Fretracker.hotplug.ru%3A2710%2Fannounce&tr=http%3A%2F%2Ftracker.bt4g.com%3A2095%2Fannounce&tr=http%3A%2F%2Fbt.okmp3.ru%3A2710%2Fannounce&tr=udp%3A%2F%2Ftracker.torrent.eu.org%3A451%2Fannounce&tr=http%3A%2F%2Ftracker.mywaifu.best%3A6969%2Fannounce&tr=udp%3A%2F%2Fttk2.nbaonlineservice.com%3A6969%2Fannounce&tr=http%3A%2F%2Ftracker.privateseedbox.xyz%3A2710%2Fannounce&tr=udp%3A%2F%2Fevan.im%3A6969%2Fannounce",
         "seeders": 31,
         "indexer": "Torrent Filmes HDs",
@@ -375,8 +375,8 @@
       }
     },
     {
-      "name": "GuIndex 🇺🇸\n720p",
-      "title": "Oppenheimer (2023) [720p] [BluRay] [YTS MX] LEGENDADO\n\n🔊 Áudio: inglês, legendado",
+      "name": "GuIndex 🇺🇸\n720p · Baixa Rápido",
+      "title": "Oppenheimer (2023) [720p] [BluRay] [YTS MX] LEGENDADO\n\n🔊 Áudio: inglês, legendado\n🎞️ BluRay\n🌐 Sem debrid: baixa por P2P neste aparelho",
       "url": "magnet:?xt=urn:btih:7d2e222138aef25ffe38577e4cb9ad04e7d30356&dn=VAMOSTORRENT.COM..MP4.-LEGENDADO-..Oppenheimer%20(2023)%20%5B720p%5D%20%5BBluRay%5D%20%5BYTS.MX%5D&tr=udp%3A%2F%2Ftracker.opentrackr.org%3A1337%2Fannounce&tr=udp%3A%2F%2Fp4p.arenabg.com%3A1337%2Fannounce&tr=udp%3A%2F%2Fretracker.hotplug.ru%3A2710%2Fannounce&tr=http%3A%2F%2Ftracker.bt4g.com%3A2095%2Fannounce&tr=http%3A%2F%2Fbt.okmp3.ru%3A2710%2Fannounce&tr=udp%3A%2F%2Ftracker.torrent.eu.org%3A451%2Fannounce&tr=http%3A%2F%2Ftracker.mywaifu.best%3A6969%2Fannounce&tr=udp%3A%2F%2Fttk2.nbaonlineservice.com%3A6969%2Fannounce&tr=http%3A%2F%2Ftracker.privateseedbox.xyz%3A2710%2Fannounce&tr=udp%3A%2F%2Fevan.im%3A6969%2Fannounce",
       "infoHash": "7d2e222138aef25ffe38577e4cb9ad04e7d30356",
       "sources": [
@@ -403,7 +403,7 @@
       "behaviorHints": {
         "notWebReady": true,
         "realDebridReady": false,
-        "bingeGroup": "guindex|realdebrid|7d2e222138aef25ffe38577e4cb9ad04e7d30356",
+        "bingeGroup": "guindex|realdebrid|720p|original|normal",
         "fallbackMagnet": "magnet:?xt=urn:btih:7d2e222138aef25ffe38577e4cb9ad04e7d30356&dn=VAMOSTORRENT.COM..MP4.-LEGENDADO-..Oppenheimer%20(2023)%20%5B720p%5D%20%5BBluRay%5D%20%5BYTS.MX%5D&tr=udp%3A%2F%2Ftracker.opentrackr.org%3A1337%2Fannounce&tr=udp%3A%2F%2Fp4p.arenabg.com%3A1337%2Fannounce&tr=udp%3A%2F%2Fretracker.hotplug.ru%3A2710%2Fannounce&tr=http%3A%2F%2Ftracker.bt4g.com%3A2095%2Fannounce&tr=http%3A%2F%2Fbt.okmp3.ru%3A2710%2Fannounce&tr=udp%3A%2F%2Ftracker.torrent.eu.org%3A451%2Fannounce&tr=http%3A%2F%2Ftracker.mywaifu.best%3A6969%2Fannounce&tr=udp%3A%2F%2Fttk2.nbaonlineservice.com%3A6969%2Fannounce&tr=http%3A%2F%2Ftracker.privateseedbox.xyz%3A2710%2Fannounce&tr=udp%3A%2F%2Fevan.im%3A6969%2Fannounce",
         "seeders": 114,
         "indexer": "Baixarapido",
@@ -412,8 +412,8 @@
       }
     },
     {
-      "name": "GuIndex 🇧🇷\nCAM ⚠️",
-      "title": "Oppenheimer 2023 HDCAM\n\n🔊 Áudio em português\n⚠️ Gravado no cinema: imagem e som ruins",
+      "name": "GuIndex 🇧🇷\nCAM · Example ⚠️",
+      "title": "Oppenheimer 2023 HDCAM\n\n🔊 Áudio em português\n🌐 Sem debrid: baixa por P2P neste aparelho\n⚠️ Gravado no cinema: imagem e som ruins",
       "url": "magnet:?xt=urn:btih:5555555555555555555555555555555555555555&dn=x",
       "infoHash": "5555555555555555555555555555555555555555",
       "sources": [
@@ -432,7 +432,7 @@
         "videoSize": 734003200,
         "notWebReady": true,
         "realDebridReady": false,
-        "bingeGroup": "guindex|realdebrid|5555555555555555555555555555555555555555",
+        "bingeGroup": "guindex|realdebrid|CAM|pt|cam",
         "fallbackMagnet": "magnet:?xt=urn:btih:5555555555555555555555555555555555555555&dn=x",
         "seeders": 5,
         "indexer": "BeTor",

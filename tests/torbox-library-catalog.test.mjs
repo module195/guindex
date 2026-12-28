@@ -190,3 +190,19 @@ test('nome do item sem o carimbo do site nem as marcas do arquivo', () => {
     assert.equal(lib.displayName(raw), name);
   }
 });
+
+test('nome que não diz a obra dá lugar ao do vídeo, CAM avisa e A-Z segue o nome mostrado', async () => {
+  const item = (id, name, file) => ({ id, hash: String(id).repeat(40), name, size: 2e9, download_finished: true, files: [{ id: 0, short_name: file, size: 2e9 }] });
+  const original = TorboxService.accountLibrary;
+  TorboxService.accountLibrary = async () => [
+    item(1, 'Os.Simpsons.S01.1080p', 'Os.Simpsons.S01E01.mkv'),
+    item(2, 'WWW.BLUDV.COM Coringa 2019 1080p', 'Coringa.mkv'),
+    item(3, '2160P MP4', 'Super.Mario.Bros.O.Filme.2023.2160p.mp4'),
+    item(4, 'The Super Mario Galaxy Movie 2026 1080p HDCAM', 'mario.mkv'),
+  ];
+  const metas = await lib.fetchLibraryCatalog(TOKEN, { skip: 0, genre: lib.LibraryGenre.TITLE_ASC });
+  TorboxService.accountLibrary = original;
+  assert.deepEqual(metas.map((meta) => meta.name.slice(0, 12)), ['Coringa 2019', 'Os Simpsons ', 'Super Mario ', 'The Super Ma']);
+  assert.match(metas[3].name, /⚠️ CAM$/);
+  assert.match(metas[3].description, /Gravado no cinema/);
+});

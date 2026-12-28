@@ -385,6 +385,8 @@ export class TorboxService {
   async processMagnetToDirectUrl(magnet: string, context?: StreamContext): Promise<TorboxDirectResult> {
     try {
       const torrent_id = await this.findOrCreateTorrent(magnet);
+      const hash = magnetHexHash(magnet);
+      const knownUncached = hash !== undefined && TorboxService.knownAvailability(hash) === false;
 
       const attempt = async () => {
         const info = await this.client.getTorrent(torrent_id);
@@ -398,6 +400,8 @@ export class TorboxService {
           availability: (info as any).availability
         });
         const ready = this.isReady(info);
+        // O TorBox já disse que não tem o torrent: insistir só atrasava o vídeo de espera em 5 s
+        if (knownUncached && !ready) return this.placeholderResult();
         const file = this.selectBestFile(info.files || [], context);
         const fileId = typeof file?.id === 'number' ? file.id : undefined;
         // Episódio escolhido num pack: outro arquivo seria outro episódio

@@ -13,7 +13,6 @@
       "Portuguese",
       "English"
     ],
-    "singleEpisode": true,
     "infoHash": "bfebc400d1d7d2320522f3ebd872a9816b28eb0b",
     "trackers": [
       "https://tracker.yemekyedim.com:443/announce",
@@ -52,9 +51,9 @@
   },
   {
     "name": "GuIndex\n1080p",
-    "title": "Outlander Blood of My Blood S02E01 1080p WEB-DL x264 DUAL 5 1 (2026)\nSeeders: 115 | [Baixarapido]\n🇧🇷 / 🇺🇸",
+    "title": "Outlander Blood of My Blood S02E01 1080p WEB-DL x264 DUAL 5 1 (2026)\nSeeders: 115 | [Baixa Rápido]\n🇧🇷 / 🇺🇸",
     "fileName": "Outlander Blood of My Blood S02E01 1080p WEB-DL x264 DUAL 5 1 (2026)",
-    "source": "Baixarapido",
+    "source": "Baixa Rápido",
     "indexer": "bludv_ru",
     "indexerLabel": "BluDV",
     "magnet": "magnet:?xt=urn:btih:i2wdwsbgnllsc4scprs4zmkinu7jnyex&tr=udp%3A%2F%2Ftracker.openbittorrent.com%3A80%2Fannounce&dn=BAIXARAPIDO.COM-.EPISODIO-01.WEB-DL.1080P.MKV.5.1.-DUBLADO-DUAL-AUDIO-.Outlander.Blood.of.My.Blood.S02E01.1080p.WEB-DL.x264.DUAL.5.1&tr=udp%3A%2F%2Ftracker.opentrackr.org%3A1337%2Fannounce&tr=udp%3A%2F%2Fp4p.arenabg.com%3A1337%2Fannounce&tr=udp%3A%2F%2Fretracker.hotplug.ru%3A2710%2Fannounce&tr=http%3A%2F%2Ftracker.bt4g.com%3A2095%2Fannounce&tr=http%3A%2F%2Fbt.okmp3.ru%3A2710%2Fannounce&tr=udp%3A%2F%2Ftracker.torrent.eu.org%3A451%2Fannounce&tr=http%3A%2F%2Ftracker.mywaifu.best%3A6969%2Fannounce&tr=udp%3A%2F%2Fttk2.nbaonlineservice.com%3A6969%2Fannounce&tr=http%3A%2F%2Ftracker.privateseedbox.xyz%3A2710%2Fannounce&tr=udp%3A%2F%2Fevan.im%3A6969%2Fannounce",
@@ -65,7 +64,6 @@
       "Portuguese",
       "English"
     ],
-    "singleEpisode": true,
     "infoHash": "46ac3b48266ad72172427c65ccb1486d3e96e097",
     "trackers": [
       "udp://tracker.openbittorrent.com:80/announce",

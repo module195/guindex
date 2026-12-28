@@ -18,7 +18,12 @@ const LINK_REGEX = /\s*(-|a|ao|à|até|e)\s*E?(\d{1,3})/gi;
 
 export function episodesInName(value: string): Set<number> {
   const episodes = new Set<number>();
-  const text = value.replace(/[._]/g, ' ');
+  const text = value
+    .replace(/[._]/g, ' ')
+    // "S02 E 20 23" e "S02 E 20-23": faixa escrita com espaços
+    .replace(/\bS(\d{1,3}) +E +(\d{1,3})(?:(?: +| ?- ?)(\d{1,3})\b)?/gi, (_match, season: string, start: string, end?: string) =>
+      end !== undefined && Number(end) > Number(start) ? `S${season}E${start}-${end}` : `S${season}E${start}`,
+    );
 
   for (const match of text.matchAll(CHAIN_REGEX)) {
     const first = Number(match[1]);

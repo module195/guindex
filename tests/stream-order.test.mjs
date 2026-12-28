@@ -15,7 +15,7 @@ const entry = (id, { ready = true, size = 1, languages = PT, ...source } = {}) =
 });
 const order = (entries, directCounts = true) => orderStreams(entries, directCounts).map(({ meta }) => meta.id);
 
-test('pronto, depois imagem de verdade, depois dublado, depois resolução', () => {
+test('imagem de verdade, depois pronto, depois dublado, depois resolução', () => {
   assert.deepEqual(
     order([
       entry('baixar-4k', { ready: false, quality: '4K', size: 60 }),
@@ -28,14 +28,20 @@ test('pronto, depois imagem de verdade, depois dublado, depois resolução', () 
       entry('3d', { is3d: true, size: 20 }),
       entry('saga', { uncertainEpisode: true }),
     ]),
-    ['dublado-1080-maior', 'dublado-1080', 'dublado-720', 'sem-idioma', 'ingles-4k', '3d', 'cam', 'saga', 'baixar-4k'],
+    ['dublado-1080-maior', 'dublado-1080', 'dublado-720', 'sem-idioma', 'ingles-4k', 'baixar-4k', '3d', 'cam', 'saga'],
   );
 });
 
-test('link direto: junto dos prontos no TorBox, no fim sem o selo do debrid', () => {
+test('link direto: junto dos prontos no TorBox, no meio dos torrents sem o selo do debrid', () => {
   const list = [entry('direto', { direct: true, quality: '4K' }), entry('baixar', { ready: false }), entry('pronto')];
   assert.deepEqual(order(list), ['pronto', 'direto', 'baixar']);
   assert.deepEqual(order(list, false), ['pronto', 'baixar', 'direto']);
+  // Antes ia para o fim da lista, abaixo do estrangeiro e do CAM
+  const rest = [
+    entry('ingles', { ready: false, languages: EN }), entry('cam', { cam: true }), entry('dublado-720', { ready: false, quality: '720p' }),
+    entry('direto', { direct: true }), entry('dublado', { ready: false }),
+  ];
+  assert.deepEqual(order(rest, false), ['dublado', 'direto', 'dublado-720', 'ingles', 'cam']);
 });
 
 test('fora do debrid, o torrent sem seeders vem depois', () => {
@@ -82,12 +88,35 @@ test('pack sem o tamanho do episódio: o total vai como tamanho da pasta e não 
   assert.doesNotMatch(pack.title, /\d\s*GB/);
 });
 
-test('próximo episódio: o avulso segue pelo tipo do release, o pack pelo torrent', () => {
-  const group = (extra) => describe(extra).behaviorHints.bingeGroup;
-  const e1 = { singleEpisode: true, languages: PT, rawFileName: 'Show.S01E01.1080p.WEB-DL-GRUPO.mkv' };
-  const e2 = { ...e1, infoHash: 'b'.repeat(40), rawFileName: 'Show.S01E02.1080p.WEB-DL-GRUPO.mkv' };
-  assert.equal(group(e1), group(e2));
-  assert.notEqual(group(e1), group({ ...e2, languages: EN }));
-  assert.notEqual(group(e1), group({ ...e2, quality: '720p' }));
-  assert.equal(group({}), `guindex|torbox|${HASH}`);
+test('próximo episódio: o grupo é a qualidade e o idioma, para a maratona passar de um pacote para outro', () => {
+  const group = (extra, options) => describe(extra, options).behaviorHints.bingeGroup;
+  const pack = { languages: PT, rawFileName: 'Show.S01.1080p.WEB-DL-GRUPO' };
+  const next = { languages: PT, infoHash: 'b'.repeat(40), rawFileName: 'Show.S02E01.1080p.WEB-DL-OUTRO.mkv' };
+  assert.equal(group(pack), group(next));
+  assert.equal(group(pack, { debridReady: true }), group(next), 'o que ainda baixa não quebra a sequência');
+  assert.notEqual(group(pack), group({ ...next, languages: EN }));
+  assert.notEqual(group(pack), group({ ...next, quality: '720p' }));
+  assert.notEqual(group(pack), group({ ...next, cam: true }));
+  assert.notEqual(group(pack), group({ ...next, uncertainEpisode: true }));
+});
+
+test('a descrição diz a imagem, os episódios do pacote e o dublado sem o original', () => {
+  const title = (extra) => describe(extra).title;
+  assert.match(title({ rawFileName: 'Filme.2026.2160p.WEB-DL.DV.HDR10.DUAL' }), /🎞️ Dolby Vision · HDR · WEB-DL/);
+  assert.doesNotMatch(title({ rawFileName: 'Filme.1080p' }), /🎞️/);
+  assert.match(title({ rawFileName: 'Filme.DVDSCR.XviD' }), /⚠️ Cópia de divulgação/);
+  assert.match(title({ coveredEpisodes: [1, 2, 3] }), /📦 Traz os episódios 1 a 3/);
+  assert.match(title({ coveredEpisodes: [1, 2] }), /📦 Traz os episódios 1 e 2/);
+  assert.match(title({ opensEpisode: true, context: { season: 2, episode: 5 } }), /abre o episódio 5 da temporada 2/);
+  assert.match(title({ languages: PT, rawFileName: 'Filme.1080p.DUAL.5.1' }), /🔊 Dublado em português \+ áudio original/);
+  assert.match(title({ languages: PT, rawFileName: 'Filme.1080p.Dublado' }), /🔊 Dublado em português\n/);
+  assert.match(title({ languages: PT, originalPortuguese: true }), /🔊 Áudio original em português/);
+  assert.match(title({ subtitled: true }), /🔊 Áudio original, legendado/);
+});
+
+test('Real-Debrid: o nome diz o site e nunca "Unknown"', () => {
+  const name = (extra) => describe(extra, { debridProvider: 'realdebrid' }).name;
+  assert.match(name({ source: 'BluDV' }), /\n1080p · BluDV$/);
+  assert.match(name({ source: 'BluDV', quality: undefined }), /\nBluDV$/);
+  assert.match(name({ quality: undefined }), /\nResolução não informada$/);
 });

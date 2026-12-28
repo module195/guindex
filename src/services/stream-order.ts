@@ -23,14 +23,22 @@ function audioRank(languages: string[] | undefined): number {
   return languages.includes('Portuguese') ? 2 : 0;
 }
 
-/** Chaves em ordem de importância; a maior ganha. */
-function sortKeys(entry: OrderedStream): number[] {
+/**
+ * Chaves em ordem de importância; a maior ganha. O CAM, o 3D e o que talvez nem seja o
+ * episódio vão para o fim, mesmo tocando na hora. Entre os que prestam, primeiro os
+ * prontos, depois o idioma, depois a alta definição: um torrent 720p não passa na frente
+ * de um link direto 1080p, mas na mesma faixa o torrent ganha.
+ */
+function sortKeys(entry: OrderedStream, ready: number): number[] {
   const { source, meta } = entry;
+  const resolution = RESOLUTION_RANK[(source.quality ?? '').toLowerCase()] ?? 0;
   return [
     source.cam || source.is3d || source.uncertainEpisode ? 0 : 1,
+    ready,
     audioRank(meta.languages),
+    resolution >= RESOLUTION_RANK['1080p']! ? 1 : 0,
     source.direct ? 0 : 1,
-    RESOLUTION_RANK[(source.quality ?? '').toLowerCase()] ?? 0,
+    resolution,
     // Fora do debrid, torrent sem ninguém semeando não baixa
     playsNow(entry) || source.seeders !== 0 ? 1 : 0,
     meta.behaviorHints?.videoSize ?? 0,
@@ -45,15 +53,13 @@ function playsNow({ source, meta }: OrderedStream): boolean {
 /**
  * Ordena os streams. `directCounts` diz se o link direto sobe junto dos prontos:
  * vale no TorBox, que marca o que falta baixar. No Real-Debrid e sem debrid quase
- * nada vem marcado como pronto, e os links diretos tomariam o topo inteiro.
+ * nada vem marcado como pronto, e os links diretos tomariam o topo inteiro: ali eles
+ * entram no meio dos torrents, pelo idioma e pela resolução.
  */
 export function orderStreams(streams: OrderedStream[], directCounts: boolean): OrderedStream[] {
-  const ready = (entry: OrderedStream) => {
-    if (entry.source.direct && !directCounts) return -1;
-    return playsNow(entry) ? 1 : 0;
-  };
+  const ready = (entry: OrderedStream) => (playsNow(entry) && (directCounts || !entry.source.direct) ? 1 : 0);
   return streams
-    .map((entry) => ({ entry, keys: [ready(entry), ...sortKeys(entry)] }))
+    .map((entry) => ({ entry, keys: sortKeys(entry, ready(entry)) }))
     .sort((a, b) => {
       const index = a.keys.findIndex((key, i) => key !== b.keys[i]);
       return index < 0 ? 0 : b.keys[index]! - a.keys[index]!;

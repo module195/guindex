@@ -2,7 +2,7 @@
   "streams": [
     {
       "name": "[TB+] 🇧🇷 Example 1080p",
-      "title": "Lupin S04E02 1080p DUAL (2026)\n\n🔊 Áudio em português\n▶️ Toca na hora",
+      "title": "Lupin S04E02 1080p DUAL (2026)\n\n🔊 Dublado em português + áudio original\n▶️ Toca na hora",
       "url": "https://guindex.test/torbox/tok-0123456789/resolve?magnet=magnet%3A%3Fxt%3Durn%3Abtih%3A8888888888888888888888888888888888888888%26dn%3Dx&linkType=torrent&ctx=eyJ0eXBlIjoic2VyaWVzIiwic2Vhc29uIjo0LCJlcGlzb2RlIjoyLCJ0aXRsZSI6Ikx1cGluIFMwNEUwMiAxMDgwcCBEVUFMICgyMDI2KSIsInllYXIiOjIwMjZ9",
       "infoHash": "8888888888888888888888888888888888888888",
       "sources": [
@@ -20,7 +20,7 @@
       "behaviorHints": {
         "videoSize": 2254857830,
         "torboxReady": true,
-        "bingeGroup": "guindex|torbox|episodio|1080p|pt||",
+        "bingeGroup": "guindex|torbox|1080p|pt|normal",
         "seeders": 5,
         "indexer": "BeTor",
         "service": "torbox",
@@ -29,8 +29,8 @@
       }
     },
     {
-      "name": "[TB+] 🇧🇷 🇺🇸 🇫🇷 Redestorrents 1080p",
-      "title": "📂 Lupin S04 1080p x265 WEB-DL DUAL 5 1 (brazilian, eng, fra)\n📄 S04E02.mkv\n\n🔊 Dublado em português + inglês, francês\n▶️ Toca na hora",
+      "name": "[TB+] 🇧🇷 🇺🇸 🇫🇷 Rede Torrent 1080p",
+      "title": "Lupin S04 1080p x265 WEB-DL DUAL 5 1 (2026)\n\n🔊 Dublado em português + inglês, francês\n🎞️ WEB-DL\n📦 Pacote com vários episódios: ao tocar, abre o episódio 2 da temporada 4\n▶️ Toca na hora",
       "url": "https://guindex.test/torbox/tok-0123456789/resolve?magnet=magnet%3A%3Fxt%3Durn%3Abtih%3A829160119aa195c8c5372f331538b205675eb07c%26tr%3Dudp%253A%252F%252Ftracker.opentrackr.org%253A1337%252Fannounce%26dn%3DBAIXARAPIDO.COM-.TEMPORADA-04.WEB-DL.1080P.MKV.5.1.-DUBLADO-DUAL-AUDIO-.Lupin.S04.1080p.x265.WEB-DL.DUAL.5.1%26tr%3Dudp%253A%252F%252Fp4p.arenabg.com%253A1337%252Fannounce%26tr%3Dudp%253A%252F%252Fretracker.hotplug.ru%253A2710%252Fannounce%26tr%3Dhttp%253A%252F%252Ftracker.bt4g.com%253A2095%252Fannounce%26tr%3Dhttp%253A%252F%252Fbt.okmp3.ru%253A2710%252Fannounce%26tr%3Dudp%253A%252F%252Ftracker.torrent.eu.org%253A451%252Fannounce%26tr%3Dhttp%253A%252F%252Ftracker.mywaifu.best%253A6969%252Fannounce%26tr%3Dudp%253A%252F%252Fttk2.nbaonlineservice.com%253A6969%252Fannounce%26tr%3Dhttp%253A%252F%252Ftracker.privateseedbox.xyz%253A2710%252Fannounce%26tr%3Dudp%253A%252F%252Fevan.im%253A6969%252Fannounce&linkType=torrent&ctx=eyJ0eXBlIjoic2VyaWVzIiwic2Vhc29uIjo0LCJlcGlzb2RlIjoyLCJ0aXRsZSI6Ikx1cGluIFMwNCAxMDgwcCB4MjY1IFdFQi1ETCBEVUFMIDUgMSAoMjAyNikiLCJ5ZWFyIjoyMDI2fQ",
       "infoHash": "829160119aa195c8c5372f331538b205675eb07c",
       "sources": [
@@ -57,7 +57,7 @@
       "releaseGroup": "bludv_ru",
       "behaviorHints": {
         "torboxReady": true,
-        "bingeGroup": "guindex|torbox|829160119aa195c8c5372f331538b205675eb07c",
+        "bingeGroup": "guindex|torbox|1080p|pt|normal",
         "indexer": "BluDV",
         "publishDate": "2026-10-24T00:17:54.000Z",
         "folderSize": 6839735419,
@@ -68,7 +68,7 @@
     },
     {
       "name": "[TB+] 🇧🇷 🇺🇸 Starck Filmes 1080p",
-      "title": "📂 Lupin.2026.S04.WEB-DL.1080p.x264.DUAL.5.1-STARCKFILMES\n📄 S04E02.mkv\n\n🔊 Dublado em português + inglês\n▶️ Toca na hora",
+      "title": "Lupin.2026.S04.WEB-DL.1080p.x264.DUAL.5.1-STARCKFILMES\n\n🔊 Dublado em português + inglês\n🎞️ WEB-DL\n📦 Pacote com vários episódios: ao tocar, abre o episódio 2 da temporada 4\n▶️ Toca na hora",
       "url": "https://guindex.test/torbox/tok-0123456789/resolve?magnet=magnet%3A%3Fxt%3Durn%3Abtih%3Ae0bd6b939a13644237518abf0412f57f09bdcb88%26dn%3DLupin.2026.S04.WEB-DL.1080p.x264.DUAL.5.1-STARCKFILMES%26xl%3D9085516204%26tr%3Dudp%253A%252F%252Ftracker.birkenwald.de%253A6969%252Fannounce%26tr%3Dhttps%253A%252F%252Ftrackers.mlsub.net%253A443%252Fannounce%26tr%3Dudp%253A%252F%252Fmartin-gebhardt.eu%253A25%252Fannounce%26tr%3Dudp%253A%252F%252Fopen.stealth.si%253A80%252Fannounce%26tr%3Dudp%253A%252F%252Fr.l5.ca%253A6969%252Fannounce%26tr%3Dudp%253A%252F%252Fu6.trakx.crim.ist%253A1337%252Fannounce%26tr%3Dudp%253A%252F%252Fp2p.publictracker.xyz%253A6969%252Fannounce%26tr%3Dudp%253A%252F%252Fu4.trakx.crim.ist%253A1337%252Fannounce%26tr%3Dhttp%253A%252F%252Ftracker.vraphim.com%253A6969%252Fannounce%26tr%3Dudp%253A%252F%252Fexplodie.org%253A6969%252Fannounce%26tr%3Dudp%253A%252F%252Ftracker.fnix.net%253A6969%252Fannounce%26tr%3Dudp%253A%252F%252Fttk2.nbaonlineservice.com%253A6969%252Fannounce%26tr%3Dudp%253A%252F%252Ftracker.opentrackr.org%253A1337%252Fannounce%26tr%3Dudp%253A%252F%252Fevan.im%253A6969%252Fannounce%26tr%3Dhttps%253A%252F%252Ftracker.yemekyedim.com%253A443%252Fannounce%26tr%3Dudp%253A%252F%252Fp4p.arenabg.com%253A1337%252Fannounce%26tr%3Dudp%253A%252F%252Fretracker.hotplug.ru%253A2710%252Fannounce%26tr%3Dhttp%253A%252F%252Ftracker.bt4g.com%253A2095%252Fannounce%26tr%3Dhttp%253A%252F%252Fbt.okmp3.ru%253A2710%252Fannounce%26tr%3Dudp%253A%252F%252Ftracker.torrent.eu.org%253A451%252Fannounce%26tr%3Dhttp%253A%252F%252Ftracker.mywaifu.best%253A6969%252Fannounce%26tr%3Dhttp%253A%252F%252Ftracker.privateseedbox.xyz%253A2710%252Fannounce&linkType=torrent&ctx=eyJ0eXBlIjoic2VyaWVzIiwic2Vhc29uIjo0LCJlcGlzb2RlIjoyLCJ0aXRsZSI6Ikx1cGluLjIwMjYuUzA0LldFQi1ETC4xMDgwcC54MjY0LkRVQUwuNS4xLVNUQVJDS0ZJTE1FUyIsInllYXIiOjIwMjZ9",
       "infoHash": "e0bd6b939a13644237518abf0412f57f09bdcb88",
       "sources": [
@@ -100,7 +100,7 @@
       "releaseGroup": "rede_torrent",
       "behaviorHints": {
         "torboxReady": true,
-        "bingeGroup": "guindex|torbox|e0bd6b939a13644237518abf0412f57f09bdcb88",
+        "bingeGroup": "guindex|torbox|1080p|pt|normal",
         "seeders": 37,
         "indexer": "Rede Torrent",
         "folderSize": 9083855831,
@@ -111,7 +111,7 @@
     },
     {
       "name": "[TB⏳] 🇧🇷 Example 1080p",
-      "title": "Lupin S04E01-E03 1080p DUAL (2026)\n\n🔊 Áudio em português\n⏳ Ainda não está no TorBox: toque para baixar e volte em alguns minutos",
+      "title": "Lupin S04E01-E03 1080p DUAL (2026)\n\n🔊 Dublado em português + áudio original\n📦 Traz os episódios 1 a 3\n⏳ Ainda não está no TorBox: toque para baixar e volte em alguns minutos",
       "url": "https://guindex.test/torbox/tok-0123456789/resolve?magnet=magnet%3A%3Fxt%3Durn%3Abtih%3A9999999999999999999999999999999999999999%26dn%3Dx&linkType=torrent&ctx=eyJ0eXBlIjoic2VyaWVzIiwic2Vhc29uIjo0LCJlcGlzb2RlIjoyLCJ0aXRsZSI6Ikx1cGluIFMwNEUwMS1FMDMgMTA4MHAgRFVBTCAoMjAyNikiLCJ5ZWFyIjoyMDI2LCJlcGlzb2RlTGlzdCI6WzEsMiwzXX0",
       "infoHash": "9999999999999999999999999999999999999999",
       "sources": [
@@ -128,7 +128,7 @@
       "behaviorHints": {
         "torboxReady": false,
         "notWebReady": true,
-        "bingeGroup": "guindex|torbox|9999999999999999999999999999999999999999",
+        "bingeGroup": "guindex|torbox|1080p|pt|normal",
         "seeders": 5,
         "indexer": "BeTor",
         "folderSize": 2254857830,

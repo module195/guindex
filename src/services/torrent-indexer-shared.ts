@@ -256,6 +256,16 @@ export interface MatchContext {
   absoluteEpisode?: number;
   /** Ano em que a temporada pedida estreou, pelo Cinemeta */
   seasonYear?: number;
+  /** Ano do último episódio de uma série que já acabou */
+  seriesEndYear?: number;
+  /** Estreia do episódio pedido, quando ela ainda está a mais de um dia */
+  unairedAt?: Date;
+  /** Ano de estreia do episódio pedido; os especiais (temporada 0) só têm isso no nome */
+  episodeYear?: number;
+  /** Os títulos incluem o português do TMDB: dá para confiar que um nome sem nenhum deles é outra obra */
+  localizedTitles?: boolean;
+  /** Idioma original pelo país do Cinemeta ("Korean"); "Portuguese" para obra brasileira */
+  originalLanguage?: string;
   /** Duração do título em segundos (runtime do Cinemeta); vai para behaviorHints.duration */
   runtimeSeconds?: number;
   reqId?: string;
@@ -323,14 +333,23 @@ export function notifyLateResults(type: string, id: string, hashes?: string[]): 
 // O motivo vai no header X-GuIndex-Search do /stream.
 export type SearchGap =
   | 'addon' | 'cinemeta' | 'cooldown' | 'deadline' | 'error' | 'indexer'
-  | 'library' | 'multi' | 'search' | 'sources' | 'tmdb';
+  | 'library' | 'multi' | 'search' | 'search_extra' | 'sources' | 'tmdb';
+/** As falhas que podem ter escondido torrents. As outras só tiram um detalhe da resposta. */
+export const SERIOUS_GAPS: ReadonlySet<SearchGap> = new Set(['cooldown', 'deadline', 'error', 'indexer', 'multi', 'search', 'sources']);
 interface SearchHealth {
   gaps: Set<SearchGap>;
+  unairedAt?: Date;
 }
 const searchHealth = new AsyncLocalStorage<SearchHealth>();
 
 export function noteIncompleteSearch(gap: SearchGap): void {
   searchHealth.getStore()?.gaps.add(gap);
+}
+
+/** O episódio pedido ainda não estreou: o vazio dele tem explicação, e não é falha. */
+export function noteUnaired(date: Date): void {
+  const health = searchHealth.getStore();
+  if (health) health.unairedAt = date;
 }
 
 /**
@@ -341,12 +360,14 @@ export function runWithSearchHealth<T>(fn: () => Promise<T>): {
   done: Promise<T>;
   incomplete: () => boolean;
   gaps: () => SearchGap[];
+  unairedAt: () => Date | undefined;
 } {
   const health: SearchHealth = { gaps: new Set() };
   return {
     done: searchHealth.run(health, fn),
     incomplete: () => health.gaps.size > 0,
     gaps: () => [...health.gaps].sort(),
+    unairedAt: () => health.unairedAt,
   };
 }
 

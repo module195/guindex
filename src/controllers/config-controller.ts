@@ -128,7 +128,7 @@ export class ConfigController {
   }
 
   generateConfigHTML(
-    config?: { realdebridToken?: string; torboxToken?: string; debridProvider?: string },
+    config?: { realdebridToken?: string; torboxToken?: string; debridProvider?: string; tokenRefused?: boolean },
     isConfigured: boolean = false,
     requestBaseUrl?: string
   ): string {
@@ -167,8 +167,8 @@ export class ConfigController {
       --accent-glow: rgba(16, 185, 129, 0.12);
       --accent-2: #6366f1;
       --text: #e4e4e7;
-      --text-dim: #71717a;
-      --text-xdim: #52525b;
+      --text-dim: #b4b4bd;
+      --text-xdim: #a1a1aa;
       --danger: #ef4444;
     }
     * { margin: 0; padding: 0; box-sizing: border-box; }
@@ -233,7 +233,7 @@ export class ConfigController {
       border-radius: 10px;
       padding: 12px 14px;
       margin-bottom: 20px;
-      font-size: 12px;
+      font-size: 13px;
       line-height: 1.6;
       color: var(--text-dim);
     }
@@ -270,7 +270,7 @@ export class ConfigController {
       color: #a7f3d0;
     }
     label { display: block; font-size: 12px; font-weight: 600; margin-bottom: 5px; color: var(--text); letter-spacing: 0.3px; }
-    .helper { font-size: 11px; color: var(--text-xdim); margin-top: 3px; }
+    .helper { font-size: 13px; line-height: 1.5; color: var(--text-xdim); margin-top: 3px; }
     select, input[type="text"] {
       width: 100%; padding: 10px 12px;
       background: var(--bg); border: 1px solid var(--border);
@@ -292,6 +292,7 @@ export class ConfigController {
       transition: background 0.2s, transform 0.1s;
       margin-top: 4px; letter-spacing: 0.3px;
     }
+    :is(button, a, select, input):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
     .btn:hover { background: var(--accent-hover); }
     .btn:active { transform: scale(0.98); }
     .btn[disabled] {
@@ -299,29 +300,30 @@ export class ConfigController {
       cursor: not-allowed;
       pointer-events: none;
     }
-    .links { margin-top: 16px; text-align: center; font-size: 11px; color: var(--text-xdim); line-height: 2; }
+    .links { margin-top: 16px; text-align: center; font-size: 13px; color: var(--text-xdim); line-height: 2; }
     .links a { color: var(--accent); text-decoration: none; font-weight: 500; }
     .links a:hover { text-decoration: underline; }
     .divider { height: 1px; background: var(--border); margin: 18px 0; }
     .aio-box {
       background: var(--bg); border: 1px solid var(--border);
-      border-radius: 10px; padding: 12px 14px; font-size: 11px;
+      border-radius: 10px; padding: 12px 14px; font-size: 13px;
     }
     .aio-box strong { display: block; margin-bottom: 4px; font-size: 12px; color: var(--text); }
-    .aio-box code {
+    .aio-box button {
+      width: 100%; text-align: left; font-family: ui-monospace, Consolas, monospace;
       display: block; background: var(--surface-2);
       padding: 8px 10px; border-radius: 6px;
-      font-size: 10px; word-break: break-all;
+      font-size: 12px; word-break: break-all;
       color: var(--accent); margin-top: 5px;
       cursor: pointer; transition: background 0.2s;
       border: 1px solid var(--border);
     }
-    .aio-box code:hover { background: var(--border); }
+    .aio-box button:hover { background: var(--border); }
     .footer {
       margin-top: 20px; text-align: center;
-      font-size: 10px; color: var(--text-xdim); line-height: 1.8;
+      font-size: 12px; color: var(--text-xdim); line-height: 1.8;
     }
-    .footer a { color: var(--accent-2); text-decoration: none; }
+    .footer a { color: #a5b4fc; text-decoration: none; }
     .footer a:hover { text-decoration: underline; }
     .star-btn {
       display: inline-flex; align-items: center; gap: 4px;
@@ -409,13 +411,13 @@ export class ConfigController {
       letter-spacing: 0.2px;
     }
     .modal-panel p {
-      font-size: 11px;
+      font-size: 13px;
       color: var(--text-dim);
       line-height: 1.5;
       margin-bottom: 10px;
     }
     .modal-url {
-      font-size: 10px;
+      font-size: 12px;
       color: var(--accent);
       background: var(--surface-2);
       border: 1px solid var(--border);
@@ -482,7 +484,7 @@ export class ConfigController {
     }
   </style>
 </head>
-<body data-base-url="${escapeHtml(baseUrl)}">
+<body data-base-url="${escapeHtml(baseUrl)}"${config?.tokenRefused ? ' data-token-refused="true"' : ''}>
   <div class="card">
     <div class="header">
       <div class="logo-wrap">
@@ -508,19 +510,19 @@ export class ConfigController {
           <option value="torbox" ${provider === 'torbox' ? 'selected' : ''}>TorBox</option>
           <option value="realdebrid" ${provider === 'realdebrid' ? 'selected' : ''}>Real-Debrid</option>
         </select>
-        <div class="helper">Serviço que baixa o torrent e entrega o vídeo.</div>
+        <div class="helper">Serviço pago que baixa o torrent por você e entrega o vídeo. É preciso ter conta em um deles. Na dúvida, escolha o TorBox: ele mostra o que já toca na hora.</div>
       </div>
 
       <div class="form-group" id="rdGroup" style="display:${provider === 'torbox' ? 'none' : 'block'}">
         <label for="rdToken">TOKEN REAL-DEBRID</label>
         <input type="text" id="rdToken" placeholder="Cole seu token aqui" value="${escapeHtml(config?.realdebridToken)}">
-        <div class="helper"><a href="https://real-debrid.com/apitoken" target="_blank" style="color:var(--accent)">Obter token &rarr;</a></div>
+        <div class="helper"><a href="https://real-debrid.com/apitoken" target="_blank" style="color:var(--accent)">Abrir a página do token &rarr;</a> Entre na sua conta e copie o código de letras e números que aparece no quadro.</div>
       </div>
 
       <div class="form-group" id="tbGroup" style="display:${provider === 'torbox' ? 'block' : 'none'}">
         <label for="tbToken">TOKEN TORBOX</label>
         <input type="text" id="tbToken" placeholder="Cole seu token aqui" value="${escapeHtml(config?.torboxToken)}">
-        <div class="helper"><a href="https://torbox.app/settings" target="_blank" style="color:var(--accent)">Obter token &rarr;</a></div>
+        <div class="helper"><a href="https://torbox.app/settings" target="_blank" style="color:var(--accent)">Abrir a página do token &rarr;</a> Entre na sua conta e, em <b>API Key</b>, copie o código. O token é a chave da sua conta.</div>
       </div>
 
       <div id="tokenError" class="field-error" role="alert"></div>
@@ -531,7 +533,8 @@ export class ConfigController {
         <strong style="color:var(--text); font-size:12px; display:block; margin-bottom:4px">Como configurar</strong>
         1) Escolha o provedor (TorBox ou Real-Debrid).<br>
         2) Cole o token correspondente.<br>
-        3) Clique em "Instalar addon" e escolha como abrir.
+        3) Clique em "Instalar addon" e escolha como abrir.<br>
+        O token vai só dentro da URL do addon: esta página não o guarda nem o manda a outro site. Quem tiver a URL usa a sua conta, então não a mostre a ninguém.
       </div>
 
       <div class="info-box" style="margin-top:14px; margin-bottom:0">
@@ -539,7 +542,8 @@ export class ConfigController {
         <b>TB+</b> ou <b>RD+</b>: já está no debrid e toca na hora.<br>
         <b>TB⏳</b>: precisa baixar antes; toque, espere alguns minutos e toque de novo.<br>
         <b>RD</b>: o Real-Debrid não informa; pode tocar na hora ou precisar baixar.<br>
-        As dubladas vêm primeiro, e os selos <b>CAM</b> e <b>3D</b> avisam o que evitar.
+        <b>Sem selo</b>, com nome como <b>FenixFlix</b>: link direto do servidor de outro addon. Toca na hora e não passa pelo seu debrid.<br>
+        Vem primeiro o que toca na hora, com as dubladas na frente. Os selos <b>CAM</b> e <b>3D</b> avisam o que evitar e ficam no fim.
       </div>
     </form>
 
@@ -547,8 +551,8 @@ export class ConfigController {
 
     <div class="aio-box">
       <strong>&#128225; URL para AIOStreams</strong>
-      <div class="helper">Clique para copiar. Com o token preenchido acima, a URL já sai pronta.</div>
-      <code id="aioUrl">${baseUrl}/torbox/TOKEN/manifest.json</code>
+      <div class="helper">Toque para copiar. Com o token preenchido acima, a URL já sai pronta; aqui ele aparece escondido.</div>
+      <button type="button" id="aioUrl" aria-label="Copiar a URL para AIOStreams">${escapeHtml(baseUrl)}/torbox/TOKEN/manifest.json</button>
     </div>
 
     <div class="divider"></div>
@@ -581,6 +585,7 @@ export class ConfigController {
               <a id="installWebLink" class="modal-btn" href="#" target="_blank" rel="noopener noreferrer">Instalar no Stremio Web</a>
             </div>
             <div id="modalUrl" class="modal-url"></div>
+            <p style="margin:8px 0 0">Esta URL leva o seu token: não a mostre nem a publique.</p>
           </div>
 
           <div class="modal-panel qr-panel">

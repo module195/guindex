@@ -486,7 +486,7 @@ test('label e site do /sources?v=2 vencem as tabelas fixas', () => {
   }
 });
 
-test('B4: bingeGroup é o mesmo para o mesmo torrent, qualquer que seja o site', () => {
+test('B4: bingeGroup não muda com o site nem com o torrent, só com o debrid e o tipo do release', () => {
   const metadata = (stream, debridProvider = 'torbox') =>
     StreamService.createStreamMetadata({ ...packFile, infoHash: HASH, ...stream }, 'https://guindex.example/resolve/abc', { debridProvider });
   const group = (stream, provider) => metadata(stream, provider).behaviorHints.bingeGroup;
@@ -495,9 +495,9 @@ test('B4: bingeGroup é o mesmo para o mesmo torrent, qualquer que seja o site',
   assert.equal(group({ source: 'Bludv' }), comando);
   assert.equal(group({ source: 'Bludv', infoHash: HASH.toUpperCase() }), comando);
   assert.equal(group({ source: 'Comando', fileIdx: 1 }), comando, 'outro episódio do mesmo pack');
-  assert.equal(comando.split('|').at(-1), HASH, 'o hash fica no fim');
+  assert.equal(group({ source: 'Comando', infoHash: 'f'.repeat(40) }), comando, 'a temporada seguinte é outro torrent');
 
-  assert.notEqual(group({ source: 'Comando', infoHash: 'f'.repeat(40) }), comando);
+  assert.notEqual(group({ source: 'Comando', quality: '720p' }), comando);
   assert.notEqual(group({ source: 'Comando' }, 'realdebrid'), comando);
   assert.equal(group({ infoHash: undefined }), undefined, 'sem hash não há grupo');
 
