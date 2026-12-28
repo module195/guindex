@@ -683,7 +683,10 @@ export class TorrentParser {
         return false;
       }
 
-      if (this.isCompleteSeriesPack(texts)) {
+      const ownSeason = this.extractOwnSeason(torrent, targetTitles);
+      if (ownSeason !== undefined) {
+        if (ownSeason !== parsed.season) return false;
+      } else if (this.isCompleteSeriesPack(texts)) {
         // falls through
       } else {
         const range = this.extractSeasonRangeFromTexts(texts);
@@ -1035,6 +1038,17 @@ export class TorrentParser {
     { regex: /\btemp\.?\s*(\d{1,3})\s*(?:a|à|até|ao|~|-)\s*(\d{1,3})/i, startGroup: 1, endGroup: 2 },
   ];
 
+  /** "3 Temporada", sem "ª". Só no nome do próprio torrent (extractOwnSeason). */
+  static readonly BARE_SEASON_PATTERN = { regex: /(?<!\d)(\d{1,2})[\s._]+temporada\b/i, group: 1 };
+
+  /** Mais de uma temporada sem ser faixa: "1ª e 2ª Temporada", "Temporada 1, 2 e 3", "S01-05", "5 Temporadas". */
+  static readonly SEASON_LIST_PATTERNS: RegExp[] = [
+    /\b(?:temporadas|seasons)\b/i,
+    /(?<!\d)\d{1,2}[ªºᵃᵒaAoO]?(?:\s*[,/&+]\s*|\s+e\s+)\d{1,2}[ªºᵃᵒaAoO]?\s*temporada/i,
+    /\b(?:temporada|season)\s*\d{1,2}[ªºᵃᵒ]?(?:\s*[,/&+]\s*|\s+e\s+)\d{1,2}\b/i,
+    /\bS\d{1,2}(?:\s*[,/&+-]\s*|\s+(?:e|a|ao|até)\s+)\d{1,2}\b/i,
+  ];
+
   static readonly COMPLETE_SERIES_PATTERNS: RegExp[] = [
     /\b(?:s[eé]rie|series)\s+completa\b/i,
     /\bcomplete\s+(?:s[eé]rie|series)\b/i,
@@ -1078,6 +1092,58 @@ export class TorrentParser {
       }
     }
     return undefined;
+  }
+
+  /**
+   * A temporada que o nome do próprio torrent (title e dn do magnet) diz, quando é uma só.
+   * O nome da página não entra: "Todas as Temporadas" lista um torrent por temporada.
+   * Faixa, lista, série completa ou title e dn em desacordo devolvem undefined.
+   */
+  extractOwnSeason(torrent: TorrentLike, targetTitles: string[] = []): number | undefined {
+    const record = torrent as Record<string, unknown>;
+    const magnet = this.toString(record.magnet_link) || this.toString(record.magnet);
+    const names = [this.toString(record.title), magnet ? this.extractMagnetDisplayName(magnet) : undefined]
+      .filter((name): name is string => !!name)
+      // "Temporada 5.1" é o áudio, não a temporada 5
+      .map((name) => TorrentParser.withoutNumberedTitle(name, targetTitles).replace(/\b[257]\.[01]\b/g, ' '));
+
+    if (
+      this.isCompleteSeriesPack(names) ||
+      this.extractSeasonRangeFromTexts(names) ||
+      names.some((name) => TorrentParser.SEASON_LIST_PATTERNS.some((pattern) => pattern.test(name)))
+    ) {
+      return undefined;
+    }
+
+    const seasons = new Set<number>();
+    for (const name of names) {
+      // O primeiro padrão que casa vale, na ordem de sempre; "3 Temporada" é o último
+      for (const { regex, group } of [...TorrentParser.SEASON_PATTERNS, TorrentParser.BARE_SEASON_PATTERN]) {
+        const found = [...name.matchAll(new RegExp(regex, 'gi'))]
+          .map((match) => Number(match[group]))
+          .filter((season) => season > 0 && season < 200);
+        if (found.length === 0) continue;
+        found.forEach((season) => seasons.add(season));
+        break;
+      }
+    }
+    return seasons.size === 1 ? [...seasons][0] : undefined;
+  }
+
+  /** Tira do nome o título pedido que leva número ("Round 6", "Station 19"): ele não é temporada. */
+  private static withoutNumberedTitle(name: string, targetTitles: string[]): string {
+    const text = name.normalize('NFD');
+    const titles = targetTitles
+      .map((title) => title.normalize('NFD').replace(/\p{M}/gu, '').match(/[\p{L}\p{N}]+/gu) ?? [])
+      .filter((words) => /\d/.test(words.join('')))
+      .sort((a, b) => b.join('').length - a.join('').length);
+    for (const words of titles) {
+      // As palavras só têm letras e números, então a regex não precisa de escape
+      const pattern = words.map((word) => [...word].join('\\p{M}*')).join('[^\\p{L}\\p{N}]+');
+      const stripped = text.replace(new RegExp(`(?<![\\p{L}\\p{N}])${pattern}(?![\\p{L}\\p{N}])`, 'iu'), ' ');
+      if (stripped !== text) return stripped.normalize('NFC');
+    }
+    return name;
   }
 
   extractSeasonRangeFromTexts(texts: string[]): { start: number; end: number } | undefined {
