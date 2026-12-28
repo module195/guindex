@@ -182,3 +182,42 @@ test('número que faz parte do título pedido não é temporada (Round 6, Statio
   assert.deepEqual(seasonsKept({ title: 'Station 19 Temporada 2 1080p', ...station }, ['Station 19']), [2]);
   assert.deepEqual(seasonsKept({ title: 'Estação.19.3.Temporada.1080p', ...station }, ['Station 19', 'Estacao 19']), [3]);
 });
+
+test('ano ou resolução colados na temporada não formam faixa', () => {
+  for (const [name, season] of [
+    ['Smallville 2001 - 5ª Temporada', 5],
+    ['Smallville 2005 - 8ª Temporada Completa', 8],
+    ['Show Temporada 2 - 720p Dual', 2],
+    ['Show Season 2 - 1080p WEB-DL', 2],
+    ['Show Temp. 2 - 720p', 2],
+    ['Show Temporada 2 e 720p', 2],
+    ['Show Temporada 2 - 1080i', 2],
+    ['Show Temporada 2 - 4K Dual', 2],
+    ['Show Temporada 2 - 2009', 2],
+  ]) {
+    const titles = [name.split(' ')[0]];
+    const kept = (torrent) =>
+      Array.from({ length: 12 }, (_, i) => i + 1).filter((s) =>
+        parser.isRelevantTorrent({ imdb: 'tt0000002', ...torrent }, episode(titles, s, 1)),
+      );
+    assert.deepEqual(kept({ title: name }), [season], name);
+    // Só no nome da página, a regra antiga também lê a temporada certa
+    assert.deepEqual(kept({ title: `${titles[0]} Dual Áudio`, original_title: name }), [season], `página: ${name}`);
+  }
+});
+
+test('faixa de temporadas de verdade não muda', () => {
+  for (const [name, start, end] of [
+    ['Breaking Bad 1ª até 5ª Temporada Completa', 1, 5],
+    ['Breaking Bad (2008) 1ª a 5ª Temporada', 1, 5],
+    ['Show Temporada 1 a 3', 1, 3],
+    ['Show Temporada 1 e 2 1080p', 1, 2],
+    ['Show Temporadas 1-3 720p', 1, 3],
+    ['Show S01-S05 1080p', 1, 5],
+    ['Show T1-T5', 1, 5],
+    ['Show Seasons 1-3', 1, 3],
+    ['Show Temp. 1 a 10', 1, 10],
+  ]) {
+    assert.deepEqual(parser.extractSeasonRangeFromTexts([name]), { start, end }, name);
+  }
+});
