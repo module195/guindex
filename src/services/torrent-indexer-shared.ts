@@ -198,6 +198,9 @@ export const DEBRID_MARGIN_MS = parseNonNegativeInt(process.env.TORRENT_INDEXER_
 export const DEBRID_MAX_WAIT_MS = process.env.TORRENT_INDEXER_DEBRID_MAX_WAIT_MS?.trim()
   ? parseNonNegativeInt(process.env.TORRENT_INDEXER_DEBRID_MAX_WAIT_MS, Infinity)
   : Infinity;
+// Espera do /stream pela lista de arquivos dos packs em cache, contada depois do
+// selo e sempre dentro da espera pelo debrid. 0 não espera por ela.
+export const TORBOX_FILE_LIST_MAX_WAIT_MS = parseNonNegativeInt(process.env.TORBOX_FILE_LIST_MAX_WAIT_MS, 1500);
 // Fase 1: quantas queries vão ao Meilisearch (uma chamada /search por query, em paralelo).
 export const MAX_CACHE_QUERIES = parsePositiveInt(process.env.TORRENT_INDEXER_CACHE_MAX_QUERIES, 8);
 export const CACHE_TIMEOUT_MS = parsePositiveInt(process.env.TORRENT_INDEXER_CACHE_TIMEOUT_MS, 3000);

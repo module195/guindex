@@ -14,8 +14,8 @@ import { ConfigService } from './config-service.js';
 import { magnetHexHash } from '../utils/btih.js';
 import { parsePositiveInt } from '../utils/env.js';
 import type { StreamContext } from '../models/source-model.js';
-import type { DirectLink } from '../models/debrid-model.js';
-import { TorboxClient, type TorboxFile, type TorboxTorrent, type TorboxWebDl } from './torbox-client.js';
+import type { DebridFile, DebridTorrentDetails, DirectLink } from '../models/debrid-model.js';
+import { TorboxClient, type CheckCachedItem, type TorboxFile, type TorboxTorrent, type TorboxWebDl } from './torbox-client.js';
 import { timedSleep } from './playback-timing.js';
 import { BoundedMap } from '../utils/bounded-map.js';
 import { TokenCache } from '../utils/token-cache.js';
@@ -61,6 +61,18 @@ interface AccountSnapshot {
   version: number;
 }
 
+/** Arquivos de um item do TorBox, só com o que a escolha do arquivo usa. */
+export function torboxFileList(files: TorboxFile[] | undefined): DebridFile[] {
+  if (!Array.isArray(files)) return [];
+  const list: DebridFile[] = [];
+  for (const file of files) {
+    const path = file?.name || file?.short_name || file?.path;
+    if (typeof path !== 'string' || !path) continue;
+    list.push({ path, size: typeof file.size === 'number' && file.size > 0 ? file.size : undefined });
+  }
+  return list;
+}
+
 /** Torrent da conta que já pode tocar: baixado (ou servido do cache do TorBox). */
 function isLibraryReady(torrent: TorboxTorrent): boolean {
   if (!torrent.name) return false;
@@ -87,6 +99,16 @@ export class TorboxService {
    */
   private static readonly IN_FLIGHT_SHARE_MS = 3_000;
   private static readonly CHECK_CACHED_CHUNK = 90;
+  /** Tamanho e nome por hash, vindos do checkcached. Não mudam com o tempo: só o teto os tira. */
+  private static torrentInfo = new BoundedMap<string, { size?: number; name?: string }>(50_000);
+  /** Lista de arquivos por hash (checkcached com list_files), pedida só para packs */
+  private static fileLists = new BoundedMap<string, DebridFile[]>(1_000);
+  /** Vencimento da marca de lista que falhou ou veio vazia, por token + hash (a chave inválida de um não vale para outro) */
+  private static fileListFailures = new BoundedMap<string, number>(10_000);
+  private static fileListInFlight = new Map<string, Promise<void>>();
+  private static readonly FILE_LIST_RETRY_MS = 10 * 60 * 1000;
+  /** Consultas cujo formato já foi registrado em log: sem e com lista de arquivos */
+  private static loggedShapes = new Set<boolean>();
   /**
    * Torrents da conta por token (hash minúsculo → id). Reaproveitar o torrent
    * evita um createtorrent a cada play.
@@ -115,7 +137,8 @@ export class TorboxService {
   }
 
   /**
-   * Consulta o checkcached (sem lista de arquivos, que deixa a resposta lenta).
+   * Consulta o checkcached (sem lista de arquivos, que deixa a resposta lenta; a
+   * dos packs sai depois, por fetchFileLists).
    * Hash já em consulta pelo mesmo token aguarda a mesma consulta em vez de abrir
    * outra. `onAnswer` recebe cada resposta assim que ela chega (as do cache de
    * disponibilidade, na hora): um hash lento não segura os outros.
@@ -236,9 +259,14 @@ export class TorboxService {
       .checkTorrentsCached(chunk, false, CHECK_CACHED_TIMEOUT_MS)
       .then((items) => {
         const found = new Set<string>();
+        this.logResponseShape(items, false);
         for (const item of Array.isArray(items) ? items : []) {
           const h = typeof item?.hash === 'string' ? item.hash.toLowerCase() : '';
-          if (h && (item as { cached?: unknown }).cached !== false) found.add(h);
+          if (!h || (item as { cached?: unknown }).cached === false) continue;
+          found.add(h);
+          const size = typeof item.size === 'number' && item.size > 0 ? item.size : undefined;
+          const name = typeof item.name === 'string' && item.name ? item.name : undefined;
+          if (size !== undefined || name) this.torrentInfo.set(h, { size, name });
         }
         this.updateAvailabilityCache(chunk, found, Date.now());
         return found;
@@ -247,6 +275,79 @@ export class TorboxService {
         console.warn(`[TorBox] checkcached falhou (${chunk.length} hashes):`, error);
         return undefined;
       });
+  }
+
+  // ---------- Tamanho, nome e arquivos ----------
+  /** O que já se sabe do torrent, sem consultar o TorBox. */
+  static knownDetails(hash: string, token: string): DebridTorrentDetails | undefined {
+    const h = hash.toLowerCase();
+    const info = this.torrentInfo.get(h);
+    const failedUntil = this.fileListFailures.get(`${token}|${h}`) ?? 0;
+    const files = this.fileLists.get(h) ?? (failedUntil > Date.now() ? null : undefined);
+    return info || files !== undefined ? { ...info, files } : undefined;
+  }
+
+  /**
+   * Pede a lista de arquivos dos hashes que ainda não a têm. Ela fica em memória e
+   * serve aos outros episódios do pack; a que falha ou vem vazia só é pedida de
+   * novo depois de FILE_LIST_RETRY_MS. Não rejeita.
+   */
+  static async fetchFileLists(hashes: string[], token: string): Promise<void> {
+    const waits = new Set<Promise<void>>();
+    const toFetch: string[] = [];
+    for (const h of new Set(hashes.map((hash) => hash.toLowerCase()))) {
+      if (this.knownDetails(h, token)?.files !== undefined) continue;
+      const inFlight = this.fileListInFlight.get(`${token}|${h}`);
+      if (inFlight) waits.add(inFlight);
+      else toFetch.push(h);
+    }
+    const client = new TorboxClient({ token });
+    for (let i = 0; i < toFetch.length; i += this.CHECK_CACHED_CHUNK) {
+      const chunk = toFetch.slice(i, i + this.CHECK_CACHED_CHUNK);
+      const lookup = this.lookupFileLists(client, chunk, token).finally(() => {
+        for (const h of chunk) this.fileListInFlight.delete(`${token}|${h}`);
+      });
+      for (const h of chunk) this.fileListInFlight.set(`${token}|${h}`, lookup);
+      waits.add(lookup);
+    }
+    await Promise.all(waits);
+  }
+
+  private static async lookupFileLists(client: TorboxClient, chunk: string[], token: string): Promise<void> {
+    const missing = new Set(chunk);
+    try {
+      const items = await client.checkTorrentsCached(chunk, true, CHECK_CACHED_TIMEOUT_MS);
+      this.logResponseShape(items, true);
+      for (const item of items) {
+        const h = typeof item?.hash === 'string' ? item.hash.toLowerCase() : '';
+        const files = torboxFileList(item?.files);
+        if (!missing.has(h) || files.length === 0) continue;
+        this.fileLists.set(h, files);
+        missing.delete(h);
+      }
+      if (missing.size > 0) {
+        console.warn(`[TorBox] checkcached sem lista de arquivos para ${missing.size} de ${chunk.length} packs`);
+      }
+    } catch (error) {
+      console.warn(`[TorBox] lista de arquivos falhou (${chunk.length} packs):`, error);
+    }
+    const retryAt = Date.now() + this.FILE_LIST_RETRY_MS;
+    for (const h of missing) this.fileListFailures.set(`${token}|${h}`, retryAt);
+  }
+
+  /**
+   * Registra, uma vez por processo para cada tipo de consulta, os nomes dos campos
+   * do primeiro item: a documentação do TorBox não os descreve. Só nomes, sem valores.
+   */
+  private static logResponseShape(items: CheckCachedItem[], listFiles: boolean): void {
+    const item = Array.isArray(items) ? items[0] : undefined;
+    if (!item || typeof item !== 'object' || this.loggedShapes.has(listFiles)) return;
+    this.loggedShapes.add(listFiles);
+    const file = Array.isArray(item.files) ? item.files[0] : undefined;
+    console.info(
+      `[TorBox] campos do checkcached (list_files=${listFiles}): ${Object.keys(item).join(', ')}` +
+        (file && typeof file === 'object' ? `; de cada arquivo: ${Object.keys(file).join(', ')}` : '')
+    );
   }
 
   private static updateAvailabilityCache(hashes: string[], cached: Set<string>, now: number): void {

@@ -26,3 +26,18 @@ export class DebridBlockedError extends Error {
     this.name = 'DebridBlockedError';
   }
 }
+
+/** Arquivo de um torrent, como o debrid o lista. */
+export interface DebridFile {
+  path: string;
+  size?: number;
+}
+
+/** O que o debrid já informou de um torrent. */
+export interface DebridTorrentDetails {
+  /** Tamanho total em bytes */
+  size?: number;
+  name?: string;
+  /** Lista de arquivos; `null` quando foi pedida e não veio, `undefined` quando ainda não foi pedida */
+  files?: DebridFile[] | null;
+}
