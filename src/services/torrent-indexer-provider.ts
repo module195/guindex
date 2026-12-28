@@ -40,7 +40,7 @@ import { LIBRARY_ENABLED, LIBRARY_WAIT_MS } from './torbox-library.js';
 import { IndexerCatalogClient } from './torrent-indexer-catalog.js';
 import { IndexerHealth } from './torrent-indexer-health.js';
 import { TitleMetadata } from './torrent-indexer-metadata.js';
-import { IndexerSearch } from './torrent-indexer-search.js';
+import { IndexerSearch, type MultiFollowupListener } from './torrent-indexer-search.js';
 import { TorrentStreamBuilder } from './torrent-indexer-streams.js';
 
 export { accountTorrentToTorrentLike } from './torrent-indexer-streams.js';
@@ -96,12 +96,19 @@ export class TorrentIndexerProvider extends BaseSourceProvider {
     const searchDeadlineAt = startedAt + REQUEST_BUDGET_MS - DEBRID_MARGIN_MS;
     const remainingMs = () => searchDeadlineAt - Date.now();
 
+    // Continuações dos multis que responderam sem esperar um site (settle_ms).
+    // Durante a busca ficam nesta lista; no fim dela, passam a ser vigiadas, e as
+    // que nascerem depois (multi que volta depois da resposta) também.
+    const followups: Array<Promise<TorrentLike[] | undefined>> = [];
+    let onFollowup: MultiFollowupListener = (followup) => void followups.push(followup);
+    const multiOptions = { onFollowup: (followup: Promise<TorrentLike[] | undefined>) => onFollowup(followup) };
+
     // O multi por IMDb não depende do metadado: sem o Cinemeta em cache, ele sai
     // já, e não depois de até META_BUDGET_MS. Os títulos vão num segundo multi
     // quando o metadado chegar (as sub-chamadas por indexer são as mesmas).
     const earlyImdbMulti =
       parsed.imdbId && !this.metadata.hasFreshCinemeta(type, metaLookupId, forceFresh)
-        ? this.search.startMultiSearch([parsed.imdbId], remainingMs(), context)
+        ? this.search.startMultiSearch([parsed.imdbId], remainingMs(), context, multiOptions)
         : undefined;
 
     // As consultas seguem abertas depois do META_BUDGET: se os títulos não
@@ -243,9 +250,9 @@ export class TorrentIndexerProvider extends BaseSourceProvider {
     const multiPromise = earlyImdbMulti
       ? this.search.combineMultiResults([
           earlyImdbMulti,
-          textMidQueries.length > 0 ? this.search.startMultiSearch(textMidQueries, remainingMs(), context) : undefined,
+          textMidQueries.length > 0 ? this.search.startMultiSearch(textMidQueries, remainingMs(), context, multiOptions) : undefined,
         ])
-      : this.search.startMultiSearch(midPathQueries, remainingMs(), context);
+      : this.search.startMultiSearch(midPathQueries, remainingMs(), context, multiOptions);
     const seriesTarget = type.toLowerCase() === 'movie' ? undefined : { season: parsed.season, episode: parsed.episode };
     const cacheTorrents = await this.search.fetchBulkMeilisearchResults(
       uniqueQueries.slice(0, MAX_CACHE_QUERIES),
@@ -298,6 +305,30 @@ export class TorrentIndexerProvider extends BaseSourceProvider {
     };
     if (multiResults) addMultiResults(multiResults);
 
+    // O settle_ms conta torrents antes do nosso filtro: se nenhum serviu ao pedido,
+    // espera o site cortado pelo que resta do prazo, até algum stream aparecer.
+    // `until` interrompe a espera (os títulos atrasados podem resolver antes).
+    const joinFollowups = async (until?: Promise<unknown>): Promise<void> => {
+      while (streams.length === 0 && followups.length > 0) {
+        const done = await awaitWithin(
+          Promise.race([
+            ...followups.map((followup) => followup.then((results) => ({ followup, results }))),
+            ...(until ? [until.then(() => undefined)] : []),
+          ]),
+          Math.max(0, remainingMs()),
+          undefined,
+        );
+        if (!done || streams.length > 0) return;
+        const index = followups.indexOf(done.followup);
+        if (index < 0) continue;
+        followups.splice(index, 1);
+        if (done.results) addMultiResults(done.results);
+        logReq(context, `🕒 Sem stream no multi; o site cortado pelo settle_ms trouxe ${streams.length}`);
+      }
+    };
+    const lateTitlesPromise =
+      parsed.imdbId && displayTitles.length === 0 ? Promise.all([metaPromise, localizedPromise]) : undefined;
+
     // ═══════════════════════════════════════════════════════
     // FASE 3 — Indexers com melhor desempenho (como no original)
     //   Só quando cache e multi não trouxeram nada e ainda há tempo. Se o multi
@@ -346,21 +377,25 @@ export class TorrentIndexerProvider extends BaseSourceProvider {
             logReq(context, `⚡ [Fase 3] multi atrasado trouxe ${streams.length} streams; a resposta não espera a Fase 3`);
           }
         } else {
-          addPhase3Results(await phase3Promise);
+          // A continuação do site cortado corre junto com a Fase 3: a primeira que
+          // trouxer stream responde. Sem corte, joinFollowups volta na hora.
+          await Promise.race([joinFollowups(lateTitlesPromise), phase3Promise]);
+          if (streams.length === 0) addPhase3Results(await phase3Promise);
         }
       }
     }
-    if (multiResults === undefined) {
-      this.watchLateMultiResults(multiPromise, type, id, fallbackTitle, context, seen, cacheTorrents);
-    }
+    await joinFollowups(lateTitlesPromise);
+    const watchLate = (late: Promise<TorrentLike[] | undefined>) =>
+      this.watchLateMultiResults(late, type, id, fallbackTitle, context, seen, cacheTorrents);
+    if (multiResults === undefined) watchLate(multiPromise);
 
     // Títulos atrasados: a busca saiu sem eles (só por IMDb) e o filtro
     // descartou todo torrent sem IMDb. Chegando ainda no prazo, o filtro é
     // refeito sobre o que já voltou e as buscas por texto saem (Meilisearch e
     // multi). Sem prazo para isso, a busca fica marcada como incompleta.
-    if (parsed.imdbId && displayTitles.length === 0) {
+    if (lateTitlesPromise) {
       const late = await awaitWithin(
-        Promise.all([metaPromise, localizedPromise]),
+        lateTitlesPromise,
         // Com streams já na mão (torrents com IMDb), espera só mais um META_BUDGET:
         // o Cinemeta fora do ar não pode empurrar toda resposta até o prazo.
         streams.length === 0 ? Math.max(0, remainingMs()) : Math.min(META_BUDGET_MS, Math.max(0, remainingMs())),
@@ -399,7 +434,7 @@ export class TorrentIndexerProvider extends BaseSourceProvider {
           const lateQueries = this.parser
             .buildTextQueryCandidates(type, parsed, lateTitles, context.releaseYear, lateEpisodeTitle)
             .filter((q) => q && !IMDB_QUERY_REGEX.test(q));
-          const lateSearch = await this.search.fetchLateTextResults(lateQueries, lateTitles, remainingMs(), seriesTarget, context);
+          const lateSearch = await this.search.fetchLateTextResults(lateQueries, lateTitles, remainingMs(), seriesTarget, context, multiOptions.onFollowup);
           textSearchDone = lateSearch.complete;
           if (lateSearch.results.length > 0) {
             fetchedTorrents.push(...lateSearch.results);
@@ -425,7 +460,12 @@ export class TorrentIndexerProvider extends BaseSourceProvider {
         );
       }
       if (!textSearchDone) noteIncompleteSearch('deadline');
+      await joinFollowups();
     }
+
+    // O site cortado que ainda não voltou deixa o título pendente (multi=pending)
+    onFollowup = watchLate;
+    followups.forEach(watchLate);
 
     // Aquecimento opcional de queries extras em background
     if (!forceFresh && WARM_EXTRA_QUERIES > 0) {

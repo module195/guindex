@@ -9,6 +9,7 @@ import http from 'node:http';
 process.env.TORRENT_INDEXER_REQUEST_BUDGET_MS = '3000';
 process.env.TORRENT_INDEXER_DEBRID_MARGIN_MS = '0';
 process.env.TORRENT_INDEXER_PHASE3_MIN_MS = '1500';
+delete process.env.TORRENT_INDEXER_MULTI_SETTLE_MS;
 delete process.env.TORRENT_INDEXER_MULTI_RTT_MARGIN_MS;
 
 const { TorrentIndexerProvider } = await import('../dist/services/torrent-indexer-provider.js');
@@ -79,11 +80,13 @@ test('multi que usa o deadline_ms inteiro chega antes do corte da Fase 2 (cache 
   // (orçamento − 1 s), ele chegava ~600 ms depois de a Fase 2 desistir
   // (resto − PHASE3_MIN_MS − folga) e a Fase 3 rodava à toa.
   let deadlineMs = 0;
+  let settleMs = null;
   const srv = await startServer({
     '/sources': async () => [200, SOURCES_V2],
     '/search': async () => [200, { results: [] }],
     '/indexers/multi': async (url) => {
       deadlineMs = Number(url.searchParams.get('deadline_ms'));
+      settleMs = url.searchParams.get('settle_ms');
       await sleep(deadlineMs);
       const results = [{ ...torrent(hash('c'), 'Matrix 1999 2160p'), found_in: ['comando_torrents'] }];
       return [200, { results, count: 1, partial: true, calls: [] }];
@@ -96,6 +99,7 @@ test('multi que usa o deadline_ms inteiro chega antes do corte da Fase 2 (cache 
   const streams = await provider.getStreams('movie', IMDB);
   // orçamento 3000 − 1500 − folga 100 − margem 300, menos o que já passou
   assert.ok(deadlineMs > 500 && deadlineMs <= 1100, `deadline_ms=${deadlineMs}`);
+  assert.equal(settleMs, null, 'settle_ms (3000) maior que o prazo da chamada não vai');
   assert.equal(streams.length, 1, 'o multi chegou na Fase 2');
   assert.equal(streams[0].quality, '4K');
   assert.equal(srv.calls.filter((u) => /^\/indexers\/(?!multi)/.test(u.pathname)).length, 0, 'a Fase 3 não precisou rodar');

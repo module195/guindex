@@ -202,6 +202,10 @@ export class IndexerHealth {
         // mas o site foi lento: entra no histórico com pelo menos o prazo, para
         // a Fase 3 não o tratar como rápido.
         this.recordIndexerPerformance(slug, Math.max(durationMs, deadlineMs), 0);
+      } else if (call.state === 'background' && call.reason === 'settle' && durationMs > 0) {
+        // Cortado pelo settle_ms ainda rodando: não é falha, mas levou pelo menos
+        // isso. O que nem tinha saído da fila (0) não diz nada do site.
+        this.recordIndexerPerformance(slug, durationMs, 0);
       }
     }
     for (const slug of okSlugs) this.clearIndexerFailure(slug);

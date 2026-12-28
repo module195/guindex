@@ -53,3 +53,18 @@ test('4xx comum e timeout não contam como falha de saúde', () => {
   ], 4000);
   assert.equal(state('betor'), undefined);
 });
+
+test('site cortado pelo settle_ms entra como lento, sem falha nem cooldown', () => {
+  const cut = (q, duration_ms) => ({ indexer: 'rede_torrent', q, state: 'background', reason: 'settle', duration_ms });
+  for (let i = 0; i < 3; i++) provider.recordMultiCalls([ok('betor', 'a'), cut('a', 3000), cut('b', 0)], 4600);
+  assert.equal(state('rede_torrent'), undefined);
+  assert.equal(provider.shouldSkipIndexer('rede_torrent'), false);
+  const perf = TorrentIndexerProvider.indexerPerformance.get('rede_torrent');
+  assert.equal(perf.avgMs, 3000);
+  assert.equal(perf.samples, 3, 'a que nem saiu da fila (0 ms) não entra');
+});
+
+test('background sem settle (site secundário) segue fora do histórico', () => {
+  provider.recordMultiCalls([{ indexer: 'torrentfilmeshds', q: 'a', state: 'background', duration_ms: 2000 }], 4600);
+  assert.equal(TorrentIndexerProvider.indexerPerformance.size, 0);
+});

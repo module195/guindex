@@ -127,4 +127,9 @@ test('aviso de prazos: o padrão passa limpo e as combinações que se anulam ap
     assert.ok(bad.some((w) => w.includes(name)), name);
   }
   assert.equal(typeof currentTimingConfig().requestBudgetMs, 'number');
+
+  const settle = { ...ok, multiSettleMs: 3000, multiDeadlineMs: 4600 };
+  assert.deepEqual(timingConfigWarnings(settle), []);
+  assert.deepEqual(timingConfigWarnings({ ...settle, multiSettleMs: 0 }), [], '0 desliga, sem aviso');
+  assert.match(timingConfigWarnings({ ...settle, multiSettleMs: 4600 }).join(), /MULTI_SETTLE_MS/);
 });

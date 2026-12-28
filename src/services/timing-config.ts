@@ -4,7 +4,7 @@
  * no boot: o comportamento não muda.
  */
 
-import { REQUEST_BUDGET_MS, DEBRID_MARGIN_MS, META_BUDGET_MS, MULTI_GRACE_MS, MULTI_GRACE_NO_4K_MS, PHASE3_MIN_MS } from './torrent-indexer-shared.js';
+import { REQUEST_BUDGET_MS, DEBRID_MARGIN_MS, META_BUDGET_MS, MULTI_GRACE_MS, MULTI_GRACE_NO_4K_MS, MULTI_RTT_MARGIN_MS, MULTI_SETTLE_MS, PHASE3_MIN_MS, PHASE3_RESERVE_SLACK_MS } from './torrent-indexer-shared.js';
 import { SOURCE_TIMEOUT_MS } from './source-service.js';
 import { ADDON_TIMEOUT_MS } from './stremio-addon-provider.js';
 
@@ -15,6 +15,9 @@ export interface TimingConfig {
   multiGraceMs: number;
   multiGraceNo4kMs: number;
   phase3MinMs: number;
+  multiSettleMs: number;
+  /** Maior deadline_ms que o multi recebe (busca que sai na chegada do pedido) */
+  multiDeadlineMs: number;
   sourceTimeoutMs: number;
   addonTimeoutMs: number;
 }
@@ -56,6 +59,12 @@ export function timingConfigWarnings(c: TimingConfig): string[] {
         'com 4K no cache a busca esperaria mais que sem 4K',
     );
   }
+  if (c.multiSettleMs > 0 && c.multiSettleMs >= c.multiDeadlineMs) {
+    warnings.push(
+      `TORRENT_INDEXER_MULTI_SETTLE_MS=${c.multiSettleMs} não é menor que o prazo do multi (${c.multiDeadlineMs}ms): ` +
+        'a busca volta a esperar um site lento até o prazo',
+    );
+  }
   if (c.debridMarginMs < MIN_DEBRID_MARGIN_MS) {
     warnings.push(
       `TORRENT_INDEXER_DEBRID_MARGIN_MS=${c.debridMarginMs}: o que o multi trouxer perto do fim sai sem a checagem de cache do debrid`,
@@ -82,6 +91,8 @@ export function currentTimingConfig(): TimingConfig {
     multiGraceMs: MULTI_GRACE_MS,
     multiGraceNo4kMs: MULTI_GRACE_NO_4K_MS,
     phase3MinMs: PHASE3_MIN_MS,
+    multiSettleMs: MULTI_SETTLE_MS,
+    multiDeadlineMs: REQUEST_BUDGET_MS - DEBRID_MARGIN_MS - PHASE3_MIN_MS - PHASE3_RESERVE_SLACK_MS - MULTI_RTT_MARGIN_MS,
     sourceTimeoutMs: SOURCE_TIMEOUT_MS,
     addonTimeoutMs: ADDON_TIMEOUT_MS,
   };
