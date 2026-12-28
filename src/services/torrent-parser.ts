@@ -736,7 +736,9 @@ export class TorrentParser {
         if (filesLackEpisode(paths, parsed.season, parsed.episode, context.absoluteEpisode)) return false;
       }
       const bare = this.ownBareEpisodes(torrent, targetTitles);
-      if (!this.looksLikeSeriesRelease(torrent, texts, imdb ? undefined : releaseYear)) {
+      // Sem IMDb, o número do título também não é sinal de série: "24 Horas para o Natal" é filme
+      const named = imdb ? torrent : TorrentParser.withoutNumberedTitles(torrent, targetTitles);
+      if (!this.looksLikeSeriesRelease(named, imdb ? texts : this.collectSearchableTexts(named), imdb ? undefined : releaseYear)) {
         // Com IMDb e sem marca nenhuma o torrent fica, avisado e no fim da lista (hasUncertainEpisode)
         const isFilm = ownNames.some((name) => TorrentParser.FILM_REGEX.test(name.replace(/[._]/g, ' ')));
         if (!imdb || (isFilm && bare === undefined)) return false;
@@ -786,7 +788,11 @@ export class TorrentParser {
         if (titleEpisodes) {
           return titleEpisodes.has(parsed.episode);
         }
-        const torrentEpisode = this.extractEpisodeFromTorrent(torrent);
+        let torrentEpisode = this.extractEpisodeFromTorrent(torrent);
+        if (torrentEpisode !== undefined && torrentEpisode !== parsed.episode) {
+          // O número do título não é episódio: "24.S01-S07" é a série "24"
+          torrentEpisode = this.extractEpisodeFromTorrent(TorrentParser.withoutNumberedTitles(torrent, targetTitles));
+        }
         if (torrentEpisode !== undefined && torrentEpisode !== parsed.episode) {
           return false;
         }
@@ -1449,6 +1455,14 @@ export class TorrentParser {
       if (stripped !== text) return stripped.normalize('NFC');
     }
     return name;
+  }
+
+  /** O torrent com withoutNumberedTitle aplicado ao title, ao nome e ao endereço da página. */
+  private static withoutNumberedTitles(torrent: TorrentLike, targetTitles: string[]): TorrentLike {
+    const names = Object.entries(torrent)
+      .filter((entry): entry is [string, string] => ['title', 'original_title', 'details'].includes(entry[0]) && typeof entry[1] === 'string')
+      .map(([key, name]) => [key, TorrentParser.withoutNumberedTitle(name, targetTitles)]);
+    return { ...torrent, ...Object.fromEntries(names) } as TorrentLike;
   }
 
   extractSeasonRangeFromTexts(texts: string[]): { start: number; end: number } | undefined {
