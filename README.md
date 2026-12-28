@@ -368,7 +368,7 @@ npm start
 
 | Variavel | Padrao | Descricao |
 |----------|--------|-----------|
-| `STREMIO_ADDON_SOURCES` | `[]` | Lista JSON de addons extras no formato `[{"name":"Name","url":"https://example.com/manifest.json"}]` (opcional) |
+| `STREMIO_ADDON_SOURCES` | Mico-Leão Dublado | Lista JSON de addons extras no formato `[{"name":"Name","url":"https://example.com"}]`, com ou sem `/manifest.json` no fim da URL (opcional). Definida, substitui o padrao. `"direct":true` marca um addon de link direto (veja [Addons Externos](#addons-externos)) |
 | `STREMIO_ADDON_TIMEOUT_MS` | orçamento − margem do debrid (6500) | Prazo do pedido a cada addon externo; passou disso, o addon é cortado e os outros streams seguem |
 | `SOURCE_TIMEOUT_MS` | `TORRENT_INDEXER_REQUEST_BUDGET_MS` (8000) | Prazo de cada fonte no agregador; `0` desliga |
 | `SOURCE_GRACE_MS` | `1000` | Quando o GuIndex responde com streams, quanto o agregador ainda espera os addons externos antes de responder; `0` espera todos |
@@ -533,7 +533,21 @@ O GuIndex agrega streams de **outros addons Stremio** que nao possuem suporte na
 STREMIO_ADDON_SOURCES='[{"name":"Addon BR 1","url":"https://addon1.com"},{"name":"Addon BR 2","url":"https://addon2.com"}]'
 ```
 
-Magnets de qualquer addon passam pelo seu debrid automaticamente.
+Magnets de qualquer addon passam pelo seu debrid automaticamente. A variavel substitui o padrao: para manter o Mico-Leão Dublado, inclua-o na lista.
+
+### Addons de link direto
+
+Alguns addons (FenixFlix, por exemplo) entregam links HTTP do proprio servidor, sem torrent. Marque-os com `"direct":true`:
+
+```bash
+STREMIO_ADDON_SOURCES='[{"name":"Mico-Leão Dublado","url":"https://27a5b2bfe3c0-stremio-brazilian-addon.baby-beamup.club"},{"name":"FenixFlix","url":"https://fenixflix.fenixhub.online/SUA_CONFIGURACAO/manifest.json","direct":true}]'
+```
+
+- **Toca do servidor do addon, sem debrid.** O link vai intacto para o player. Sem `direct`, com TorBox, o GuIndex manda o link para o web download do TorBox, que so aceita alguns sites. Um torrent que o mesmo addon mandar continua indo para o debrid.
+- **Nome de arquivo montado para o AIOStreams**, que tira os metadados dele: `Interestelar.2014.2160p.PT-BR`, `Breaking.Bad.S01E01.720p.PT-BR`. So entra o que se sabe (titulo, ano, episodio, resolucao, idioma); codec, HDR e fonte (WEB-DL, BluRay) ficam desconhecidos. O servidor aparece no indexer (`FenixFlix Atlas`).
+- **Fim da lista, fora do `TORBOX_STREAM_LIMIT`.** O AIOStreams reordena e trata link direto como se estivesse em cache: para deixa-lo abaixo do TorBox, ponha `streamType` (decrescente) como primeiro criterio de ordenacao e os tipos preferidos em `debrid`, `usenet`, `http`. Isso vale para os links diretos de todos os addons.
+- **Pode faltar na primeira busca.** Depois que a busca principal responde, os addons tem `SOURCE_GRACE_MS` (1 s) para chegar.
+- **O link pode ter ate 30 min**, a idade maxima da resposta guardada (`STREAM_CACHE_STALE_MS`). Se o addon expirar os links antes disso, baixe esse valor.
 
 ---
 

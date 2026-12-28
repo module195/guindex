@@ -620,7 +620,12 @@ export class StreamController {
     }
 
     let blockedCount = 0;
+    // Link direto não passa pelo debrid: fica fora do corte do TorBox e no fim da lista
+    const directStreams = processableStreams
+      .filter((stream) => stream.direct)
+      .map((stream) => StreamService.createStreamMetadata(stream, stream.url!, { viaDebrid: false }));
     let streamMetadata: StremioStream[] = processableStreams
+      .filter((stream) => !stream.direct)
       .map((stream) => {
         const magnet = this.extractStreamMagnet(stream);
         const isHttpStream = stream.url?.startsWith('https://');
@@ -691,6 +696,8 @@ export class StreamController {
       const bReady = isDebridReady(b) ? 1 : 0;
       return bReady - aReady;
     });
+
+    streamMetadata.push(...directStreams);
 
     console.info(`[GuIndex] 📤 Entrega final: ${streamMetadata.length} streams formatados enviados ao Stremio`);
     const response = { streams: streamMetadata };

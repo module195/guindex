@@ -9,6 +9,8 @@ import type { BaseSourceProvider } from '../services/base-source-provider.js';
 type AddonSourceConfig = {
   name: string;
   url: string;
+  /** Addon de link direto (sem torrent): os links tocam do servidor dele, sem debrid. */
+  direct?: boolean;
 };
 
 const TORRENT_INDEXER_BASE_URL = process.env.TORRENT_INDEXER_URL || 'http://127.0.0.1:8090';
@@ -58,7 +60,7 @@ const parseAddonSources = (): BaseSourceProvider[] => {
       continue;
     }
 
-    providers.push(new StremioAddonProvider(name, url));
+    providers.push(new StremioAddonProvider(name, url, { direct: record.direct === true }));
   }
   return providers;
 };

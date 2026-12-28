@@ -5,10 +5,18 @@
 import { request } from 'undici';
 import { BaseSourceProvider, type SourceFetchOptions } from './base-source-provider.js';
 import type { SourceStream } from '../models/source-model.js';
-import { DEBRID_MARGIN_MS, REQUEST_BUDGET_MS } from './torrent-indexer-shared.js';
+import { DEBRID_MARGIN_MS, META_BUDGET_MS, REQUEST_BUDGET_MS } from './torrent-indexer-shared.js';
+import { TitleMetadata } from './torrent-indexer-metadata.js';
+import {
+  describeDirectStream,
+  isDirectLink,
+  requestedEpisode,
+  type DirectTitleInfo,
+} from './direct-link-stream.js';
 import { readJsonCapped } from '../utils/read-capped.js';
 import { parsePositiveInt } from '../utils/env.js';
-import { normalizeQuality } from './torrent-parser.js';
+import { TorrentParser, normalizeQuality } from './torrent-parser.js';
+import { awaitWithin } from '../utils/await-within.js';
 import { streamInfoHash } from '../utils/btih.js';
 
 /** Tetos da resposta de um addon externo, aplicados antes da normalização síncrona. */
@@ -75,9 +83,26 @@ export const ADDON_TIMEOUT_MS = parsePositiveInt(
   Math.max(1000, REQUEST_BUDGET_MS - DEBRID_MARGIN_MS),
 );
 
+export interface StremioAddonOptions {
+  /** Addon de link direto: os links https tocam do servidor dele, sem debrid. */
+  direct?: boolean;
+}
+
+/** Aceita a URL com ou sem o /manifest.json que o Stremio mostra. */
+export function addonBaseUrl(url: string): string {
+  return stripTrailingChars(url.trim().replace(/\/manifest\.json$/i, ''), '/');
+}
+
 export class StremioAddonProvider extends BaseSourceProvider {
-  constructor(name: string, private baseUrl: string) {
+  private readonly baseUrl: string;
+  private readonly direct: boolean;
+  private readonly parser = new TorrentParser();
+  private readonly metadata = new TitleMetadata(this.parser);
+
+  constructor(name: string, url: string, options: StremioAddonOptions = {}) {
     super(name);
+    this.baseUrl = addonBaseUrl(url);
+    this.direct = options.direct === true;
   }
 
   async getStreams(
@@ -85,6 +110,7 @@ export class StremioAddonProvider extends BaseSourceProvider {
     id: string,
     _options?: SourceFetchOptions
   ): Promise<SourceStream[]> {
+    const deadlineAt = Date.now() + ADDON_TIMEOUT_MS;
     const url = `${this.baseUrl}/stream/${type}/${id}.json`;
     const response = await request(url, {
       signal: AbortSignal.timeout(ADDON_TIMEOUT_MS),
@@ -100,16 +126,45 @@ export class StremioAddonProvider extends BaseSourceProvider {
     const data = await readJsonCapped(response.body, ADDON_MAX_BODY_BYTES) as { streams?: unknown };
     const streams = Array.isArray(data?.streams) ? data.streams.slice(0, ADDON_MAX_STREAMS) : [];
 
-    return streams
-      .filter((stream): stream is SourceStream => !!stream && typeof stream === 'object')
-      .map((stream) => normalizeStream(stream, this.name));
+    const raw = streams.filter((stream): stream is SourceStream => !!stream && typeof stream === 'object');
+    const normalized = raw.map((stream) => normalizeStream(stream, this.name));
+    if (!this.direct || !normalized.some(isDirectLink)) return normalized;
+
+    const info = await this.titleInfo(type, id, deadlineAt);
+    return normalized.map((stream, index) =>
+      isDirectLink(stream)
+        ? describeDirectStream(stream, this.name, collectLines(raw[index]?.title || raw[index]?.description), info)
+        : stream
+    );
+  }
+
+  /**
+   * Título e ano do Cinemeta, dentro do prazo do addon. A busca principal quase
+   * sempre já deixou o metadado em cache quando o addon responde.
+   */
+  private async titleInfo(type: string, id: string, deadlineAt: number): Promise<DirectTitleInfo> {
+    const episode = requestedEpisode(type, id);
+    const imdbId = id.split(':')[0] ?? '';
+    if (!/^tt\d+$/.test(imdbId)) return episode;
+    const meta =
+      (await awaitWithin(
+        this.metadata.fetchCinemetaMeta(type, imdbId),
+        Math.min(META_BUDGET_MS, deadlineAt - Date.now()),
+        undefined,
+      )) ?? this.metadata.staleCinemeta(type, imdbId);
+    return {
+      ...episode,
+      name: typeof meta?.name === 'string' ? meta.name : undefined,
+      year: type.toLowerCase() === 'movie' ? this.parser.extractReleaseYear(meta) : undefined,
+    };
   }
 }
 
 function normalizeStream(stream: SourceStream, providerLabel: string): SourceStream {
-  const result: SourceStream = { ...stream };
+  // `direct` e a marca de idioma são decididos aqui dentro, nunca pelo JSON do addon
+  const result: SourceStream = { ...stream, direct: undefined, filenameLanguageTag: undefined };
   const hints = (stream as any)?.behaviorHints as
-    | { filename?: string; videoSize?: number; bingeGroup?: string }
+    | { filename?: string; videoSize?: number; bingeGroup?: string; notWebReady?: boolean }
     | undefined;
 
   // collect lines early for filename detection
@@ -119,6 +174,8 @@ function normalizeStream(stream: SourceStream, providerLabel: string): SourceStr
   if (fileName) {
     result.fileName = fileName;
   }
+
+  result.notWebReady = hints?.notWebReady === true;
 
   // refresh lines to include resolved filename for language/source parsing
   lines = collectLines(

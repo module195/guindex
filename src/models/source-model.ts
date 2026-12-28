@@ -38,6 +38,10 @@ export interface SourceStream {
   /** Duração do vídeo em segundos; vai para behaviorHints.duration */
   durationSeconds?: number;
   url?: string;
+  /** Link de um addon de link direto: toca do servidor dele, sem passar pelo debrid */
+  direct?: boolean;
+  /** O player precisa de transcodificação/streaming server (behaviorHints do addon) */
+  notWebReady?: boolean;
   magnet?: string;
   infoHash?: string;
   /** Trackers do release (os do magnet e os que o indexer listou) */

@@ -160,7 +160,7 @@ export class StreamService {
     const labelPrefix = viaDebrid ? `[${readyLabel}]` : '';
     
     let displayName: string;
-    if (debridProvider === 'torbox') {
+    if (debridProvider === 'torbox' || sourceStream.direct) {
       displayName = `${labelPrefix}${flagString} ${StreamService.buildTorboxName(sourceStream, displayTitle)}`.trim();
     } else {
       const qualityStr = sourceStream.quality || 'Unknown';
@@ -232,7 +232,10 @@ export class StreamService {
       behaviorHints.videoSize = sourceStream.size;
     }
 
-    if (debridProvider === 'torbox') {
+    if (sourceStream.direct) {
+      // Sem debrid: vale o que o addon disse do próprio link
+      if (sourceStream.notWebReady) behaviorHints.notWebReady = true;
+    } else if (debridProvider === 'torbox') {
       behaviorHints.torboxReady = isReady;
       if (!isReady) {
         behaviorHints.notWebReady = true;
@@ -495,6 +498,10 @@ export class StreamService {
    * O hash fica no fim, onde pickInfoHash (stremio-addon-provider.ts) o procura.
    */
   private static buildBingeGroup(stream: SourceStream, provider: DebridProvider): string | undefined {
+    if (stream.direct) {
+      // Sem hash: um grupo por addon, servidor e qualidade
+      return `guindex|direct|${stream.source ?? ''}|${stream.quality ?? ''}`;
+    }
     const hash = stream.infoHash?.trim();
     return hash ? `guindex|${provider}|${hash.toLowerCase()}` : undefined;
   }
