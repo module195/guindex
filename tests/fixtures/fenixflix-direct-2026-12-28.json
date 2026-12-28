@@ -1,0 +1,193 @@
+{
+ "movie/tt0816692": {
+  "streams": [
+   {
+    "name": "FenixFlix 4K",
+    "title": "🐦‍🔥 Interestelar\n🇧🇷 Dublado\n🔋 Atlas\n📦 6.16 GB",
+    "url": "https://stream.addon.example/ff/r/0",
+    "behaviorHints": {
+     "notWebReady": true,
+     "bingeGroup": "fenixflix-atlas",
+     "noProxy": true,
+     "filename": "2160p",
+     "videoSize": 6609592791
+    },
+    "_from_hf": true,
+    "resolution": "2160p",
+    "audioLanguages": [
+     "pt-BR"
+    ]
+   },
+   {
+    "name": "FenixFlix 4K",
+    "title": "🐦‍🔥 Interestelar\n🇧🇷 Dublado\n🦡 Badger\n📦 6.16 GB",
+    "url": "https://stream.addon.example/ff/r/1",
+    "behaviorHints": {
+     "notWebReady": true,
+     "bingeGroup": "fenixflix-badger",
+     "noProxy": true,
+     "filename": "2160p",
+     "videoSize": 6609592791
+    },
+    "_from_hf": true,
+    "resolution": "2160p",
+    "audioLanguages": [
+     "pt-BR"
+    ]
+   },
+   {
+    "name": "FenixFlix 4K",
+    "title": "🐦‍🔥 Interestelar\n🇧🇷 Dublado\n⚡ Zeus\n📦 6.16 GB",
+    "url": "https://stream.addon.example/ff/r/2",
+    "behaviorHints": {
+     "notWebReady": true,
+     "bingeGroup": "fenixflix-zeus",
+     "noProxy": true,
+     "filename": "2160p",
+     "videoSize": 6609592791
+    },
+    "_from_hf": true,
+    "resolution": "2160p",
+    "audioLanguages": [
+     "pt-BR"
+    ]
+   },
+   {
+    "name": "FenixFlix 1080p",
+    "title": "🐦‍🔥 Interestelar\n🇧🇷🇺🇸 Dual Áudio\n📍 FenixHub\n📦 2.77 GB",
+    "url": "https://stream.addon.example/ff/r/3",
+    "behaviorHints": {
+     "notWebReady": false,
+     "bingeGroup": "fenixflix-fenixhub-dual-1080p",
+     "noProxy": true,
+     "filename": "1080p",
+     "videoSize": 2977597457
+    },
+    "resolution": "1080p",
+    "audioLanguages": [
+     "pt-BR",
+     "en"
+    ]
+   },
+   {
+    "name": "FenixFlix 1080p",
+    "title": "🐦‍🔥 Interestelar\n🇧🇷 Dublado\n🔋 Atlas\n📦 3.18 GB",
+    "url": "https://stream.addon.example/ff/r/4",
+    "behaviorHints": {
+     "notWebReady": true,
+     "bingeGroup": "fenixflix-atlas",
+     "noProxy": true,
+     "filename": "1080p",
+     "videoSize": 3419863800
+    },
+    "_from_hf": true,
+    "resolution": "1080p",
+    "audioLanguages": [
+     "pt-BR"
+    ]
+   },
+   {
+    "name": "FenixFlix 1080p",
+    "title": "🐦‍🔥 Interestelar\n🇧🇷 Dublado\n⚡ Zeus\n📦 3.18 GB",
+    "url": "https://stream.addon.example/ff/r/5",
+    "behaviorHints": {
+     "notWebReady": true,
+     "bingeGroup": "fenixflix-zeus",
+     "noProxy": true,
+     "filename": "1080p",
+     "videoSize": 3419863800
+    },
+    "_from_hf": true,
+    "resolution": "1080p",
+    "audioLanguages": [
+     "pt-BR"
+    ]
+   },
+   {
+    "name": "FenixFlix 1080p",
+    "title": "🐦‍🔥 Interestelar\n🇧🇷 Dublado\n🦡 Badger\n📦 3.18 GB",
+    "url": "https://stream.addon.example/ff/r/6",
+    "behaviorHints": {
+     "notWebReady": true,
+     "bingeGroup": "fenixflix-badger",
+     "noProxy": true,
+     "filename": "1080p",
+     "videoSize": 3419863800
+    },
+    "_from_hf": true,
+    "resolution": "1080p",
+    "audioLanguages": [
+     "pt-BR"
+    ]
+   },
+   {
+    "name": "FenixFlix 1080p",
+    "title": "🐦‍🔥 Interestelar\n🇧🇷 Dublado\n✨ Magix\n📦 2.31 GB",
+    "url": "https://stream.addon.example/ff/r/7",
+    "behaviorHints": {
+     "notWebReady": true,
+     "bingeGroup": "fenixflix-magix",
+     "noProxy": true,
+     "filename": "1080p",
+     "videoSize": 2481008191
+    },
+    "_from_hf": true,
+    "resolution": "1080p",
+    "audioLanguages": [
+     "pt-BR"
+    ]
+   },
+   {
+    "name": "FenixFlix 720p",
+    "title": "🐦‍🔥 Interestelar\n🇧🇷 Dublado\n📍 FenixHub\n📦 1.06 GB",
+    "url": "https://stream.addon.example/ff/r/8",
+    "behaviorHints": {
+     "notWebReady": false,
+     "bingeGroup": "fenixflix-fenixhub-dub-720p",
+     "noProxy": true,
+     "filename": "720p",
+     "videoSize": 1142157667
+    },
+    "resolution": "720p",
+    "audioLanguages": [
+     "pt-BR"
+    ]
+   }
+  ]
+ },
+ "series/tt0903747:1:1": {
+  "streams": [
+   {
+    "name": "FenixFlix HD",
+    "title": "🐦‍🔥 Breaking Bad\n⏸️ T01 EP01\n🇧🇷 Dublado\n📍 FenixHub\n📦 659 MB",
+    "url": "https://stream.addon.example/ff/r/0",
+    "behaviorHints": {
+     "notWebReady": false,
+     "bingeGroup": "fenixflix-fenixhub-dub-hd",
+     "noProxy": true,
+     "filename": "720p",
+     "videoSize": 691240241
+    },
+    "resolution": "720p",
+    "audioLanguages": [
+     "pt-BR"
+    ]
+   },
+   {
+    "name": "FenixFlix 720p",
+    "title": "🐦‍🔥 Breaking Bad\n⏸️ T01 EP01\n🇧🇷 Dublado\n⭐️ Hollymovies\nÁudio: und",
+    "url": "https://stream.addon.example/ff/r/1",
+    "behaviorHints": {
+     "notWebReady": true,
+     "bingeGroup": "fenixflix-hollymovies-dub",
+     "noProxy": true,
+     "filename": "720p"
+    },
+    "resolution": "720p",
+    "audioLanguages": [
+     "pt-BR"
+    ]
+   }
+  ]
+ }
+}
