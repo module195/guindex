@@ -1029,13 +1029,17 @@ export class TorrentParser {
     { regex: /\bda\s+(\d{1,3})\s*temporada\b/i, group: 1 },
   ];
 
+  /**
+   * Dígito colado antes é o fim de um ano ("2001 - 5ª Temporada"); dígito, "p", "i" ou "k"
+   * depois é resolução ("Temporada 2 - 720p", "- 4K"). Nenhum dos dois forma faixa.
+   */
   static readonly SEASON_RANGE_PATTERNS: { regex: RegExp; startGroup: number; endGroup: number }[] = [
-    { regex: /(\d{1,3})[ªºᵃᵒaAoO]?\s*(?:a|à|até|ao|~|-)\s*(\d{1,3})[ªºᵃᵒaAoO]?\s*temporada/i, startGroup: 1, endGroup: 2 },
-    { regex: /temporadas?\s*(\d{1,3})\s*(?:a|à|até|ao|~|-|e)\s*(\d{1,3})/i, startGroup: 1, endGroup: 2 },
-    { regex: /seasons?\s*(\d{1,3})\s*(?:to|through|thru|~|-)\s*(\d{1,3})/i, startGroup: 1, endGroup: 2 },
+    { regex: /(?<!\d)(\d{1,3})[ªºᵃᵒaAoO]?\s*(?:a|à|até|ao|~|-)\s*(\d{1,3})[ªºᵃᵒaAoO]?\s*temporada/i, startGroup: 1, endGroup: 2 },
+    { regex: /temporadas?\s*(\d{1,3})\s*(?:a|à|até|ao|~|-|e)\s*(\d{1,3})(?![\dpik])/i, startGroup: 1, endGroup: 2 },
+    { regex: /seasons?\s*(\d{1,3})\s*(?:to|through|thru|~|-)\s*(\d{1,3})(?![\dpik])/i, startGroup: 1, endGroup: 2 },
     { regex: /\bS(\d{1,3})\s*[-~.]\s*S(\d{1,3})\b/i, startGroup: 1, endGroup: 2 },
     { regex: /\bT(\d{1,2})\s*[-~.]\s*T(\d{1,2})\b/i, startGroup: 1, endGroup: 2 },
-    { regex: /\btemp\.?\s*(\d{1,3})\s*(?:a|à|até|ao|~|-)\s*(\d{1,3})/i, startGroup: 1, endGroup: 2 },
+    { regex: /\btemp\.?\s*(\d{1,3})\s*(?:a|à|até|ao|~|-)\s*(\d{1,3})(?![\dpik])/i, startGroup: 1, endGroup: 2 },
   ];
 
   /** "3 Temporada", sem "ª". Só no nome do próprio torrent (extractOwnSeason). */
