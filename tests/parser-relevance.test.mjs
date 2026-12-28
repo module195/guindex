@@ -2,6 +2,7 @@
 // número por extenso e episódio duplo. Roda contra o build: npm test
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 
 const { TorrentParser } = await import('../dist/services/torrent-parser.js');
 const parser = new TorrentParser();
@@ -121,4 +122,63 @@ test('release da série sem IMDb continua entrando (Harry Potter)', () => {
   assert.equal(parser.isRelevantTorrent({ title: 'Harry Potter Série (2026) 1080p Dual' }, ctx), true);
   // Com o IMDb da série, o nome não precisa ter marca de série
   assert.equal(parser.isRelevantTorrent({ title: 'Harry Potter e a Pedra Filosofal 1080p', imdb: 'tt13918446' }, ctx), true);
+});
+
+// Resposta real do /indexers/multi (28/12/2026): páginas "Todas as Temporadas" e
+// "Todas 1ª a 5ª Temporada" com um torrent por temporada.
+const { results: breakingBad } = JSON.parse(
+  readFileSync(new URL('./fixtures/breaking-bad-multi-2026-12-28.json', import.meta.url), 'utf8'),
+);
+const FAN_MOVIE = '354e18fe'; // filme de fã com o IMDb da série e sem temporada no nome
+for (const [season, ep, expected] of [
+  [1, 1, ['bbd4d315', 'e5979154', 'e9876a16', 'c1f61689', 'abde0d9e']],
+  [2, 1, ['f32eb77f', '8bc586d0']],
+  [5, 9, ['525f80c8', '76beedd3', 'bd965697']],
+]) {
+  test(`Breaking Bad S${season}E${ep}: só os packs da temporada pedida`, () => {
+    const context = { parsed: { imdbId: 'tt0903747', season, episode: ep }, type: 'series', targetTitles: ['Breaking Bad'] };
+    const kept = breakingBad.filter((t) => parser.isRelevantTorrent(t, context)).map((t) => t.info_hash.slice(0, 8));
+    assert.deepEqual(kept.sort(), [...expected, FAN_MOVIE].sort());
+  });
+}
+
+const ALL_SEASONS = 'Breaking Bad – Todas as Temporadas Completas';
+const seasonsKept = (torrent, titles = ['Breaking Bad']) =>
+  [1, 2, 3, 4, 5, 6].filter((season) => parser.isRelevantTorrent({ imdb: 'tt0000002', ...torrent }, episode(titles, season, 1)));
+
+test('pack da série inteira continua valendo em qualquer temporada', () => {
+  for (const title of ['Breaking Bad Série Completa 1080p', 'Breaking Bad Todas as Temporadas 720p']) {
+    assert.deepEqual(seasonsKept({ title, original_title: ALL_SEASONS }), [1, 2, 3, 4, 5, 6], title);
+  }
+  // Mais de uma temporada no nome: vale a regra da página, como antes
+  for (const title of ['Breaking Bad S01-S05 1080p', 'Breaking Bad S01-05 1080p', 'Breaking Bad 1ª e 2ª Temporada', 'Breaking Bad 5 Temporadas', 'Breaking Bad Temporada 1, 2 e 3']) {
+    assert.deepEqual(seasonsKept({ title, original_title: ALL_SEASONS }), [1, 2, 3, 4, 5, 6], title);
+  }
+  assert.deepEqual(seasonsKept({ title: 'Breaking Bad S01-S05 1080p' }), [1, 2, 3, 4, 5]);
+});
+
+test('nome próprio sem temporada numa página de todas as temporadas continua passando', () => {
+  assert.deepEqual(seasonsKept({ title: 'Breaking Bad 1080p Dual Áudio 5.1', original_title: ALL_SEASONS }), [1, 2, 3, 4, 5, 6]);
+});
+
+test('a temporada do nome próprio vence a da página', () => {
+  for (const title of ['Breaking Bad S02E01 1080p', 'Breaking Bad 2 Temporada BDRip', 'Breaking.Bad.2.Temporada.1080p', 'Breaking Bad Temporada 2', 'Breaking Bad 2 Temporada 5.1 Dual']) {
+    assert.deepEqual(seasonsKept({ title, original_title: ALL_SEASONS }), [2], title);
+  }
+  const dn = (name) => `magnet:?xt=urn:btih:${'a'.repeat(40)}&dn=${encodeURIComponent(name)}`;
+  assert.deepEqual(seasonsKept({ title: 'Breaking Bad 1080p', original_title: ALL_SEASONS, magnet_link: dn('Breaking.Bad.S03.1080p') }), [3]);
+  // title e dn em desacordo: não há uma temporada só, vale a regra de antes
+  assert.deepEqual(
+    seasonsKept({ title: 'Breaking Bad 2ª Temporada', original_title: ALL_SEASONS, magnet_link: dn('Breaking.Bad.S03.1080p') }),
+    [1, 2, 3, 4, 5, 6],
+  );
+});
+
+test('número que faz parte do título pedido não é temporada (Round 6, Station 19)', () => {
+  const round = ['Squid Game', 'Round 6'];
+  assert.deepEqual(seasonsKept({ title: 'Round 6 Temporada Completa 1080p' }, round), [1, 2, 3, 4, 5, 6]);
+  assert.deepEqual(seasonsKept({ title: 'Round 6 2 Temporada Completa', original_title: 'Round 6 Todas as Temporadas' }, round), [2]);
+  const station = { original_title: 'Station 19 Todas as Temporadas' };
+  assert.deepEqual(seasonsKept({ title: 'Station 19 Temporada 2 1080p', ...station }, ['Station 19']), [2]);
+  assert.deepEqual(seasonsKept({ title: 'Estação.19.3.Temporada.1080p', ...station }, ['Station 19', 'Estacao 19']), [3]);
 });
