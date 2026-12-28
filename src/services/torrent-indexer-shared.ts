@@ -116,12 +116,14 @@ export interface IndexerCatalog {
 export interface MultiCall {
   indexer?: string;
   q?: string;
-  state?: string; // ok | error | skipped | timeout
+  state?: string; // ok | error | skipped | timeout | background
   status?: number;
   count?: number;
   duration_ms?: number;
   cache?: string;
-  reason?: string; // timeout + not_started: ficou na fila, não rodou
+  // timeout + not_started: ficou na fila, não rodou
+  // background + settle: o multi respondeu sem esperar por ela (duration_ms 0: ainda na fila)
+  reason?: string;
 }
 
 export interface SearchCacheEntry {
@@ -228,6 +230,12 @@ export const PHASE3_MAX_QUERIES = parsePositiveInt(process.env.TORRENT_INDEXER_P
 /** Teto de bytes por resposta do torrent-indexer (catálogo, multi, indexer, /search). */
 export const TI_MAX_BODY_BYTES = parsePositiveInt(process.env.TORRENT_INDEXER_MAX_BODY_BYTES, 8 * 1024 * 1024);
 export const MULTI_RTT_MARGIN_MS = parseNonNegativeInt(process.env.TORRENT_INDEXER_MULTI_RTT_MARGIN_MS, 300);
+// settle_ms do multi: a partir daqui, se já há torrent e falta um site só, o
+// torrent-indexer responde sem ele. O padrão fica acima dos ~2,5 s que os sites
+// principais levam sem cache. 0 não manda o parâmetro.
+export const MULTI_SETTLE_MS = parseNonNegativeInt(process.env.TORRENT_INDEXER_MULTI_SETTLE_MS, 3000);
+// Prazo da continuação: a chamada em segundo plano que busca o site cortado.
+export const MULTI_FOLLOWUP_DEADLINE_MS = parsePositiveInt(process.env.TORRENT_INDEXER_MULTI_FOLLOWUP_DEADLINE_MS, 15_000);
 export const IMDB_QUERY_REGEX = /^tt\d+$/i;
 // Sinais fortes de série, com fronteira de palavra. Fica de fora o que aparece em
 // nome de filme: "DTS5.1", "1920x1080", "Filme Completo", "Pack", "Collection",

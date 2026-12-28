@@ -14,6 +14,8 @@ import {
   PHASE3_MIN_MS,
   PHASE3_RESERVE_SLACK_MS,
   MULTI_RTT_MARGIN_MS,
+  MULTI_SETTLE_MS,
+  MULTI_FOLLOWUP_DEADLINE_MS,
   IMDB_QUERY_REGEX,
   logReq,
   noteIncompleteSearch,
@@ -26,6 +28,21 @@ import type { TorrentParser } from './torrent-parser.js';
 
 // Teto do cache em memória (antes crescia sem limite durante a vida do processo)
 const SEARCH_CACHE_MAX_ENTRIES = 1000;
+
+/** Recebe a continuação de um multi cortado pelo settle_ms (a promise não rejeita). */
+export type MultiFollowupListener = (followup: Promise<TorrentLike[] | undefined>) => void;
+
+interface MultiRequest {
+  queries: string[];
+  indexers: string[];
+  deadlineMs: number;
+  /** Corte do lado do cliente */
+  timeoutMs: number;
+  /** 0 não manda */
+  settleMs: number;
+  /** Sem ela, o site cortado não é buscado de novo */
+  onFollowup?: MultiFollowupListener;
+}
 
 class GlobalIndexerQueue {
   private queue: Array<() => Promise<void>> = [];
@@ -131,7 +148,7 @@ export class IndexerSearch {
     queries: string[],
     budgetMs: number,
     context?: MatchContext,
-    options: { reservePhase3?: boolean } = {},
+    options: { reservePhase3?: boolean; onFollowup?: MultiFollowupListener } = {},
   ): Promise<TorrentLike[] | undefined> {
     if (!IndexerSearch.ENABLE_FALLBACK_INDEXER_SEARCH || queries.length === 0) return undefined;
     const startedAt = Date.now();
@@ -176,7 +193,7 @@ export class IndexerSearch {
       noteIncompleteSearch('deadline');
       return undefined;
     }
-    return this.fetchMultiIndexerSearch(topQueries, indexers, remaining, context, options.reservePhase3 ?? true);
+    return this.fetchMultiIndexerSearch(topQueries, indexers, remaining, context, options);
   }
 
   /** Junta as respostas de vários multis; `undefined` só se nenhum respondeu. */
@@ -225,6 +242,7 @@ export class IndexerSearch {
     budgetMs: number,
     seriesTarget: { season?: number; episode?: number } | undefined,
     context: MatchContext,
+    onFollowup?: MultiFollowupListener,
   ): Promise<{ results: TorrentLike[]; complete: boolean }> {
     if (queries.length === 0 && titles.length === 0) return { results: [], complete: true };
     const multiQueries = [...new Set(titles)].slice(0, 2);
@@ -234,7 +252,7 @@ export class IndexerSearch {
       seriesTarget,
       { context },
     );
-    const multi = this.startMultiSearch(multiQueries, budgetMs, context, { reservePhase3: false });
+    const multi = this.startMultiSearch(multiQueries, budgetMs, context, { reservePhase3: false, onFollowup });
     const [cache, multiResults] = await Promise.all([
       awaitWithin(cachePromise, budgetMs, undefined),
       awaitWithin(multi, budgetMs, undefined),
@@ -317,17 +335,13 @@ export class IndexerSearch {
     return [...primary, ...rest].reduce<TorrentLike[]>((acc, items) => this.parser.mergeTorrentResults(acc, items), []);
   }
 
-  /**
-   * GET /indexers/multi. Devolve undefined quando o endpoint não existe ou
-   * falhou (quem chama cai no fallback por indexer); um array, mesmo vazio,
-   * quando o torrent-indexer respondeu.
-   */
+  /** O multi de uma busca: prazo dentro do orçamento e settle_ms. */
   private async fetchMultiIndexerSearch(
     queries: string[],
     indexers: string[],
     budgetMs: number,
     context?: MatchContext,
-    reservePhase3 = true,
+    options: { reservePhase3?: boolean; onFollowup?: MultiFollowupListener } = {},
   ): Promise<TorrentLike[] | undefined> {
     // O multi precisa responder antes de a Fase 2 desistir dele com o cache
     // vazio (resto − PHASE3_MIN_MS − folga). Com o prazo antigo (orçamento −
@@ -337,24 +351,47 @@ export class IndexerSearch {
     // Sem Fase 3 depois (busca por texto dos títulos atrasados), o prazo é o resto todo.
     const deadlineMs = Math.max(
       500,
-      budgetMs - (reservePhase3 ? PHASE3_MIN_MS + PHASE3_RESERVE_SLACK_MS : 0) - MULTI_RTT_MARGIN_MS,
+      budgetMs - ((options.reservePhase3 ?? true) ? PHASE3_MIN_MS + PHASE3_RESERVE_SLACK_MS : 0) - MULTI_RTT_MARGIN_MS,
     );
+    return this.requestMulti(
+      {
+        queries,
+        indexers,
+        deadlineMs,
+        // O corte do cliente fica no horizonte antigo (orçamento − 200 ms), e
+        // não no deadline_ms: um multi que passe do prazo ainda pode chegar
+        // durante a Fase 3, que corre contra ele.
+        timeoutMs: Math.max(deadlineMs + 800, budgetMs - 200),
+        settleMs: MULTI_SETTLE_MS < deadlineMs ? MULTI_SETTLE_MS : 0,
+        onFollowup: options.onFollowup,
+      },
+      context,
+    );
+  }
+
+  /**
+   * GET /indexers/multi. Devolve undefined quando o endpoint não existe ou
+   * falhou (quem chama cai no fallback por indexer); um array, mesmo vazio,
+   * quando o torrent-indexer respondeu. Se ele respondeu sem esperar um site
+   * (settle_ms), uma segunda chamada busca só esse site, em segundo plano e fora do
+   * orçamento do pedido, e vai para `onFollowup` antes de esta promise resolver.
+   */
+  private async requestMulti(multi: MultiRequest, context?: MatchContext): Promise<TorrentLike[] | undefined> {
+    const { queries, indexers, deadlineMs, settleMs, onFollowup } = multi;
     const url = new URL(`${this.baseUrl}/indexers/multi`);
     for (const q of queries) {
       url.searchParams.append('q', q);
     }
     if (indexers.length > 0) url.searchParams.set('indexers', indexers.join(','));
     url.searchParams.set('deadline_ms', String(deadlineMs));
+    if (settleMs > 0) url.searchParams.set('settle_ms', String(settleMs));
 
-    logReq(context, `📡 Multi-Search: [${queries.join(', ')}] em [${indexers.length > 0 ? indexers.join(',') : 'todos os ativos'}] (deadline_ms: ${deadlineMs})`);
+    logReq(context, `📡 Multi-Search: [${queries.join(', ')}] em [${indexers.length > 0 ? indexers.join(',') : 'todos os ativos'}] (deadline_ms: ${deadlineMs}${settleMs > 0 ? `, settle_ms: ${settleMs}` : ''})`);
 
     try {
       const response = await request(url.toString(), {
         dispatcher: torrentIndexerDispatcher(),
-        // O corte do cliente fica no horizonte antigo (orçamento − 200 ms), e
-        // não no deadline_ms: um multi que passe do prazo ainda pode chegar
-        // durante a Fase 3, que corre contra ele.
-        signal: AbortSignal.timeout(Math.max(deadlineMs + 800, budgetMs - 200)),
+        signal: AbortSignal.timeout(multi.timeoutMs),
         headers: { Accept: 'application/json' },
       });
       if (response.statusCode === 404 || response.statusCode === 405) {
@@ -389,14 +426,34 @@ export class IndexerSearch {
       }
 
       const countState = (state: string) => calls.filter((c) => c.state === state).length;
-      if (payload.partial === true || countState('error') + countState('timeout') + countState('skipped') > 0) {
+      const cut = calls.filter((c) => c.state === 'background' && c.reason === 'settle' && c.indexer && c.q);
+      const cutIndexers = [...new Set(cut.map((c) => c.indexer as string))];
+      const followsUp = cut.length > 0 && onFollowup !== undefined;
+      // O parcial do settle não deixa a busca incompleta: a continuação traz o que
+      // faltou, e é ela que marca se falhar.
+      if ((payload.partial === true && !followsUp) || countState('error') + countState('timeout') + countState('skipped') > 0) {
         noteIncompleteSearch('multi');
       }
       logReq(
         context,
         `📡 Multi-Search: ${results.length} torrents (ok=${countState('ok')}, erro=${countState('error')}, ` +
-          `timeout=${countState('timeout')}, pulados=${countState('skipped')}${payload.partial === true ? ', parcial' : ''})`,
+          `timeout=${countState('timeout')}, pulados=${countState('skipped')}${payload.partial === true ? ', parcial' : ''}` +
+          `${cut.length > 0 ? ` pelo settle_ms: sem esperar ${cutIndexers.join(', ')}` : ''})`,
       );
+      if (followsUp) {
+        onFollowup(
+          this.requestMulti(
+            {
+              queries: [...new Set(cut.map((c) => c.q as string))],
+              indexers: cutIndexers,
+              deadlineMs: MULTI_FOLLOWUP_DEADLINE_MS,
+              timeoutMs: MULTI_FOLLOWUP_DEADLINE_MS + 800,
+              settleMs: 0,
+            },
+            context,
+          ),
+        );
+      }
       return this.parser.rankTorrentsByQuery(results, queries[0] ?? '');
     } catch (err) {
       logReq(context, `⚠️ Multi-Search falhou: ${err instanceof Error ? err.message : String(err)}`);
