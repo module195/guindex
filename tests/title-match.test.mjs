@@ -157,6 +157,7 @@ test('nome só com a resolução ganha o título, e o carimbo do site sai', () =
 test('áudio: grupo internacional sem marca em português não é dublado', () => {
   const page = ['Portuguese', 'English'];
   assert.deepEqual(reconcileAudioWithRelease(page, 'Filme (2024) [1080p] [YTS.MX]'), ['English']);
+  assert.deepEqual(reconcileAudioWithRelease(page, 'It.Chapter.Two.2019.1080p.KORSUB.HDRip.x264.AAC2.0-STUTTERSHIT'), ['English']);
   assert.deepEqual(reconcileAudioWithRelease(page, 'Filme 2024 1080p WEB-DL DUAL-FLUX'), page);
   assert.deepEqual(reconcileAudioWithRelease(page, 'Filme 2024 1080p WEB-DL'), page);
   assert.deepEqual(reconcileAudioWithRelease(['English', 'French'], '[Erai-raws] Show - 01 [1080p][Multiple Subtitle]'), ['Japanese']);

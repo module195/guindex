@@ -165,7 +165,7 @@ const NATIONAL_MARKER = /\bnacional\b/;
  * Grupos internacionais que publicam o áudio original. Num release deles sem marca de
  * áudio em português, o "Português" do audio[] é da página (o DUAL do mesmo post).
  */
-const INTERNATIONAL_GROUP = /[-[](yts|yify|rarbg|tgx|galaxyrg|eztv|ethel|flux|ntb|psa|evo|sparks|aoc|cmrg|ion10|ggez|nogrp|megusta|qxr|tigole|ghd|successfulcrab)\b/i;
+const INTERNATIONAL_GROUP = /[-[](yts|yify|rarbg|tgx|galaxyrg|eztv|ethel|flux|ntb|psa|evo|sparks|aoc|cmrg|ion10|ggez|nogrp|megusta|qxr|tigole|ghd|successfulcrab|rartv|kogi|stuttershit)\b|\bkorsub\b/i;
 /** Fansubs e batches de anime: a lista de códigos entre colchetes é de legendas, o áudio é japonês. */
 const SUBTITLE_LIST_MARKER = /\b(erai raws|subsplease|horriblesubs|multiple subtitles?)\b/;
 const DUBBED_MARKER = /\b(dublado|dublada|dub|multi dub|dual|multi ?audio)\b/;
