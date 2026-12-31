@@ -193,7 +193,6 @@ export function setupRoutes() {
             realdebridToken: selection.realdebridToken,
             torboxToken: selection.torboxToken
           },
-          true,
           ConfigService.requestOrigin(req.headers, req.protocol)
         )
       );
@@ -215,7 +214,6 @@ export function setupRoutes() {
             ...(selection.token ? tokensFor(provider, selection.token) : {}),
             tokenRefused: selection.token !== undefined && debridBackend(provider).isTokenRefused(selection.token)
           },
-          true,
           ConfigService.requestOrigin(req.headers, req.protocol)
         )
       );
@@ -228,7 +226,7 @@ export function setupRoutes() {
     reply
       .header('cache-control', 'no-store')
       .type('text/html')
-      .send(configController.generateConfigHTML(prefill, !!prefill, ConfigService.requestOrigin(req.headers, req.protocol)));
+      .send(configController.generateConfigHTML(prefill, ConfigService.requestOrigin(req.headers, req.protocol)));
   });
 
   const sendStreams = async (

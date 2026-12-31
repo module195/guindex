@@ -129,7 +129,6 @@ export class ConfigController {
 
   generateConfigHTML(
     config?: { realdebridToken?: string; torboxToken?: string; debridProvider?: string; tokenRefused?: boolean },
-    isConfigured: boolean = false,
     requestBaseUrl?: string
   ): string {
     const provider = config?.debridProvider ?? 'torbox';

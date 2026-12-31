@@ -15,8 +15,7 @@ test('escapeHtml escapa os 5 caracteres especiais', () => {
 test('/configure não reflete token com HTML', () => {
   const payload = '"><script>alert(1)</script>aaaaaaaaaaaaaaaaaaaa';
   const html = new ConfigController().generateConfigHTML(
-    { debridProvider: 'torbox', torboxToken: payload, realdebridToken: payload },
-    true
+    { debridProvider: 'torbox', torboxToken: payload, realdebridToken: payload }
   );
   assert.ok(!html.includes('<script>alert(1)</script>'));
   assert.ok(html.includes('value="&quot;&gt;&lt;script&gt;alert(1)&lt;/script&gt;'));
