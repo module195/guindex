@@ -182,7 +182,7 @@ O script usa `MIDPATCH_MAX_MS` para falhar quando o retorno frio demora mais que
   <a href="https://github.com/felipemarinho97/torrent-indexer"><img src="https://img.shields.io/github/stars/felipemarinho97/torrent-indexer?style=for-the-badge&color=f59e0b&labelColor=111118&label=torrent-indexer%20stars" alt="torrent-indexer stars"></a>
 </p>
 
-O GuIndex usa uma **instancia self-hosted** do torrent-indexer rodando em VPS propria com Docker, junto com Meilisearch (cache de busca), Redis (cache de sessoes), e FlareSolverr (bypass Cloudflare).
+O GuIndex precisa de uma **instancia self-hosted** do [fork module195/torrent-indexer](https://github.com/module195/torrent-indexer), que tem os indexers da tabela acima. Veja [Infraestrutura Self-Hosted](#infraestrutura-self-hosted).
 
 ---
 
@@ -196,35 +196,20 @@ O GuIndex v2.2.0 introduziu scripts para popular e manter o banco de dados do Me
 
 ---
 
----
-
 ## Infraestrutura Self-Hosted
 
 ### Componentes
 
-```
-VPS (DigitalOcean 4vCPU / 8GB)
-├── torrent-indexer     (porta 8090 → 7006)  — scraper principal
-├── Meilisearch         (interno)            — cache de busca fulltext
-├── Redis               (interno)            — cache de sessoes/resultados
-└── FlareSolverr        (interno)            — bypass Cloudflare via Chrome headless
-```
+| Servico | Papel |
+|---------|-------|
+| torrent-indexer | Raspa os sites e responde ao GuIndex |
+| Meilisearch | Indice de busca (`/search`) |
+| Redis | Cache das paginas e das respostas |
+| FlareSolverr (opcional) | Passa pelo desafio do Cloudflare; nenhum indexer ativo precisa dele |
 
-### Docker Compose
+Use o `docker-compose.yml` do [module195/torrent-indexer](https://github.com/module195/torrent-indexer): ele sobe os tres primeiros e publica o indexer na porta 8080, entao o GuIndex usa `TORRENT_INDEXER_URL=http://<servidor>:8080`. O FlareSolverr so sobe com `--profile flaresolverr`.
 
-Use o `docker-compose.yml` do [module195/torrent-indexer](https://github.com/module195/torrent-indexer): ele sobe o indexer, o Redis e o Meilisearch. O FlareSolverr so sobe com `--profile flaresolverr`.
-
-### Otimizacoes aplicadas
-
-| Parametro | Valor | Motivo |
-|-----------|-------|--------|
-| `REQUEST_TIMEOUT_MILLISECONDS` | `8000` | Backend aborta scraping apos 8s e retorna o que ja tem |
-| `FLARESOLVERR_POOL_SIZE` | `4` | 4 sessoes Chrome em vez de 12 (economiza ~1.5GB RAM) |
-| `FLARESOLVERR_TIMEOUT_SECONDS` | `30` | Nao trava em sites lentos |
-| Redis `maxmemory` | `256mb` | LRU eviction impede crescimento indefinido |
-| Memory limits | Por container | Impede que um servico derrube os outros |
-
-Consulte o [README do torrent-indexer](https://github.com/felipemarinho97/torrent-indexer) para mais detalhes sobre os sites suportados.
+Consulte o [README do torrent-indexer](https://github.com/module195/torrent-indexer) para mais detalhes sobre os sites suportados.
 
 ---
 
@@ -395,8 +380,8 @@ Com `ADDON_ACCESS_KEY` definido, a instancia so atende pedidos que levam a chave
 # Conexao (aponte para sua instancia self-hosted)
 TORRENT_INDEXER_URL=http://127.0.0.1:8090
 
-# Exemplo para sua VPS/DigitalOcean
-# TORRENT_INDEXER_URL=http://guindex.duckdns.org:8090
+# Exemplo com o indexer noutro servidor
+# TORRENT_INDEXER_URL=http://indexer.example.com:8080
 
 # Busca e fallback
 TORRENT_INDEXER_ENABLE_FALLBACK=true
