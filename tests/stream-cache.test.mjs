@@ -8,6 +8,7 @@ process.env.STREAM_CACHE_TTL_MS = '60';
 process.env.STREAM_CACHE_STALE_MS = '10000';
 // A espera pelo debrid vai até o fim do orçamento: curto, para o teste não demorar
 process.env.TORRENT_INDEXER_REQUEST_BUDGET_MS = '600';
+process.env.STREAM_REOPEN_WAIT_MS = '200';
 
 const { StreamController } = await import('../dist/controllers/stream-controller.js');
 const { SourceService } = await import('../dist/services/source-service.js');
@@ -15,7 +16,7 @@ const { RealDebridService } = await import('../dist/services/realdebrid-service.
 const { TorboxService } = await import('../dist/services/torbox-service.js');
 // Sem isto, o token falso iria ao TorBox de verdade e voltaria recusado
 TorboxService.accountLibrary = async () => [];
-const { notifyLateResults, markLateResultsPending } = await import('../dist/services/torrent-indexer-shared.js');
+const { notifyLateResults, markLateResultsPending, noteIncompleteSearch } = await import('../dist/services/torrent-indexer-shared.js');
 
 const original = {
   fetchStreams: SourceService.fetchStreamsFromAllSources,
@@ -402,4 +403,52 @@ test('busca parcial esperando para substituir a completa: o multi atrasado com o
   await sleep(700);
   const after = await controller.handleStreamRequest(tbArgs('tt1000023'));
   assert.ok(after.streams.some((s) => s.title.includes('4k')), after.streams.map((s) => s.title).join(','));
+});
+
+test('lista incompleta remontada depois da resposta do TorBox continua marcada como incompleta', async () => {
+  const hash = 'c'.repeat(40);
+  SourceService.fetchStreamsFromAllSources = async () => {
+    noteIncompleteSearch('cooldown');
+    return [stream('x', hash)];
+  };
+  let answer;
+  TorboxService.checkCachedInfoHashes = (hashes, token, onAnswer) =>
+    new Promise((resolve) => {
+      answer = () => {
+        onAnswer(hash, true);
+        resolve(availability([hash]));
+      };
+    });
+  const controller = new StreamController();
+  const first = await controller.handleStreamRequest(tbArgs('tt1000040'));
+  assert.equal(StreamController.cacheControlFor(first), 'no-store');
+  answer();
+  await sleep(20);
+
+  // O selo chegou; a fonte que falhou continua faltando na lista guardada
+  SourceService.fetchStreamsFromAllSources = () => new Promise(() => undefined);
+  let origin;
+  const pending = controller.handleStreamRequest(tbArgs('tt1000040'), (value) => { origin = value; });
+  const early = await Promise.race([pending, sleep(50).then(() => 'esperando')]);
+  assert.equal(early, 'esperando', 'reabrir uma lista incompleta espera a busca nova');
+  const again = await pending;
+  assert.equal(origin, 'stale');
+  assert.equal(StreamController.cacheControlFor(again), 'no-store');
+  assert.match(StreamController.searchSummary(again, origin, { type: 'movie', id: 'tt1000040' }), /degraded=cooldown/);
+});
+
+test('lista incompleta sem o arquivo que o RD bloqueou continua marcada como incompleta', async () => {
+  const blocked = 'd'.repeat(40);
+  SourceService.fetchStreamsFromAllSources = async () => {
+    noteIncompleteSearch('deadline');
+    return [stream('x', blocked), stream('y', 'e'.repeat(40))];
+  };
+  RealDebridService.checkCachedInfoHashes = async () => new Set();
+  const controller = new StreamController();
+  const first = await controller.handleStreamRequest(rdArgs('tt1000041'));
+  assert.equal(StreamController.cacheControlFor(first), 'no-store');
+  RealDebridService.markBlocked(blocked);
+  const second = await controller.handleStreamRequest(rdArgs('tt1000041'));
+  assert.equal(second.streams.length, 1);
+  assert.equal(StreamController.cacheControlFor(second), 'no-store');
 });
