@@ -111,7 +111,9 @@ async function main() {
   try {
     if (!fs.existsSync(ARTIFACT_DIR)) fs.mkdirSync(ARTIFACT_DIR, { recursive: true });
 
-    const { started } = await ensureServerRunning();
+    const { started, pid } = await ensureServerRunning();
+    // o servidor que o script subiu morre com ele
+    if (started) process.once('exit', () => { try { process.kill(pid); } catch { /* ja parou */ } });
     if (started) {
       console.log('[midpatch] Servidor iniciado com sucesso.');
     } else {
