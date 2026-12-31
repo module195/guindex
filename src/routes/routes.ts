@@ -16,6 +16,7 @@ import { addonAccessKey, isAccessKey, isPrivateMode, requestCarriesAccessKey } f
 import { TorboxService } from '../services/torbox-service.js';
 import { TorrentIndexerProvider } from '../services/torrent-indexer-provider.js';
 import { PUBLIC_DIR } from '../utils/public-dir.js';
+import { BUILD_INFO } from '../utils/build-info.js';
 import { parseSingleValueQuery } from '../utils/url-parts.js';
 import { currentRequestId, newRequestId, runWithRequestId } from '../utils/request-trace.js';
 import {
@@ -517,14 +518,15 @@ export function setupRoutes() {
   // Health check para Docker/Render/Kubernetes
   fastify.get('/health', async (req, reply) => {
     const base = { status: 'ok', timestamp: Date.now() };
-    // O estado interno só sai com a ADDON_ACCESS_KEY em ?key=; sem ela (ou sem
-    // modo privado), a resposta é a mesma de sempre.
+    // O estado interno só sai com a ADDON_ACCESS_KEY em ?key=. A versão também
+    // aparece fora do modo privado, onde o /configure já a mostra a todos.
     if (!isAccessKey((req.query as { key?: unknown }).key)) {
-      reply.send(base);
+      reply.send(isPrivateMode() ? base : { ...base, build: BUILD_INFO });
       return;
     }
     reply.header('cache-control', 'no-store').send({
       ...base,
+      build: BUILD_INFO,
       uptime_s: Math.round(process.uptime()),
       rss_mb: Math.round(process.memoryUsage().rss / 1024 / 1024),
       ...StreamController.diagnostics(),

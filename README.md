@@ -372,6 +372,7 @@ Com `ADDON_ACCESS_KEY` definido, a instancia so atende pedidos que levam a chave
 - Sem a chave, tudo responde 404: `/`, `/configure`, `/manifest.json`, `/stream`, `/resolve` e qualquer token de outra pessoa. So `/health`, os videos `/placeholder/downloading.mp4` e `/placeholder/token-invalido.mp4` e os arquivos da pagina ficam abertos.
 - Pagina de configuracao: `https://SEU-HOST/configure?key=<ADDON_ACCESS_KEY>`, ja com a chave no campo do token.
 - Diagnostico: `https://SEU-HOST/health?key=<ADDON_ACCESS_KEY>` mostra a saude e o cooldown de cada indexer, a idade do catalogo e o tamanho dos caches. Sem a chave, `/health` so responde `ok`.
+- Versao no ar: `/health` (com a chave no modo privado, sem chave fora dele) traz `build.revision` (commit) e `build.time`, e o rodape de `/configure` mostra os dois. O commit sai do `.git` na hora do build; se a sua plataforma nao o envia, passe `--build-arg GIT_SHA=<commit>`. Sem nenhum, aparece `unknown`.
 - Vazou um link? Troque `ADDON_ACCESS_KEY` e reinstale; o token do debrid continua secreto. `ALLOW_ENV_DEBRID_TOKEN` nao e necessario nesse modo.
 
 ### Perfil recomendado para VPS

@@ -1,6 +1,10 @@
 node_modules
 npm-debug.log
-.git
+# Só o que diz o commit atual (versão do /health), sem o histórico
+.git/*
+!.git/HEAD
+!.git/refs
+!.git/packed-refs
 .gitignore
 README.md
 .envrc

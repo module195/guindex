@@ -9,6 +9,7 @@ import { ConfigService } from '../services/config-service.js';
 import { createHash } from 'crypto';
 import { readFileSync } from 'fs';
 import { publicFile } from '../utils/public-dir.js';
+import { BUILD_INFO } from '../utils/build-info.js';
 
 /**
  * URL de um script de public/ com a versão (hash do conteúdo). O estático tem
@@ -26,6 +27,11 @@ function versionedScriptUrl(name: string): string {
 }
 const CONFIG_PAGE_SCRIPT_URL = versionedScriptUrl('config-page.js');
 const QRCODE_SCRIPT_URL = versionedScriptUrl('qrcode.js');
+
+/** Rodapé: o commit que está no ar e quando a imagem foi montada. */
+const BUILD_LINE = BUILD_INFO.revision === 'unknown'
+  ? 'Versão unknown'
+  : `Versão ${BUILD_INFO.revision}` + (BUILD_INFO.time === 'unknown' ? '' : `, de ${BUILD_INFO.time.slice(0, 16).replace('T', ' ')} UTC`);
 
 const HTML_ESCAPES: Record<string, string> = {
   '&': '&amp;',
@@ -564,6 +570,7 @@ export class ConfigController {
       Feito por <a href="https://github.com/GuickerZ" target="_blank">@GuickerZ</a>
       &bull; <a href="https://github.com/module195/guindex" target="_blank">Código fonte</a>
       &bull; <a href="https://github.com/module195/guindex/issues" target="_blank">Reportar bug</a>
+      <br>${BUILD_LINE}
     </div>
   </div>
 

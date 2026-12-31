@@ -9,7 +9,7 @@ Addon Stremio em TypeScript (ESM, Fastify 5, Node ≥ 24) para conteúdo brasile
 ## Comandos
 
 - Instalar: `npm ci` (o `package-lock.json` está no repo; use `npm install` só para mudar dependências)
-- Dev: `npm run dev` · Build: `npm run build` · Start: `npm start` (porta 7000)
+- Dev: `npm run dev` · Build: `npm run build` (grava `dist/build-info.json`, a versão que `/health` e `/configure` mostram) · Start: `npm start` (porta 7000)
 - Checagens do CI: `npm run typecheck && npm run lint && npm test`
 - Testes focados: `npm run test:aiostreams`, `npm run test:indexer`. Um arquivo só: `npm run build && node --test tests/search-phases.test.mjs` (filtre com `--test-name-pattern`)
 - Os testes são `tests/*.test.mjs` e importam de `dist/`: sem `npm run build` antes, testam código velho. As constantes de `torrent-indexer-shared.ts` são lidas do env no import, então o teste define `process.env.*` antes do `await import(...)` e sobe um torrent-indexer falso com `node:http`. `tests/golden/` congela o resultado do filtro, da ordenação e do JSON do `/stream`: só regrave depois de uma mudança aprovada, com `UPDATE_GOLDEN=1 npm test`. O `midpatch-timings.mjs` é um script manual, fora do `npm test`

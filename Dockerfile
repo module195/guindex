@@ -10,7 +10,10 @@ RUN npm ci --no-audit --no-fund
 
 COPY . .
 RUN mkdir -p public
-RUN npm run build
+# Commit e hora do build, mostrados em /health e /configure. O commit sai do .git
+# do contexto; GIT_SHA serve para quando ele não vem junto.
+ARG GIT_SHA=
+RUN GIT_SHA="$GIT_SHA" npm run build
 
 # ── Production ─────────────────────────────────────────────
 FROM node:24-alpine@sha256:deb5d6677935319519001805859a80efb24b45a7e9e291f574809f3b938eba6f AS production
