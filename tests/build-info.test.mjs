@@ -31,7 +31,7 @@ test('readBuildInfo: valor estranho ou arquivo ausente vira unknown, sem quebrar
 });
 
 // Roda o script do build numa pasta como a do Dockerfile, onde não há git.
-function build(name, { env = {}, git } = {}) {
+function build(name, { env = {}, git, prepare } = {}) {
   const dir = join(work, name);
   for (const part of ['dist/scripts/write-build-info.js', 'dist/utils/build-info.js']) {
     cpSync(new URL(`../${part}`, import.meta.url), join(dir, part));
@@ -41,6 +41,7 @@ function build(name, { env = {}, git } = {}) {
     mkdirSync(join(dir, '.git', file, '..'), { recursive: true });
     writeFileSync(join(dir, '.git', file), content);
   }
+  prepare?.(dir);
   execFileSync(process.execPath, ['dist/scripts/write-build-info.js'], { cwd: dir, env: { PATH: '/sem-git', ...env } });
   return JSON.parse(readFileSync(join(dir, 'dist/build-info.json'), 'utf8'));
 }
@@ -60,13 +61,33 @@ test('o build acha o commit no GIT_SHA e nos arquivos do .git', () => {
   assert.ok(Math.abs(Date.now() - Date.parse(invalid.time)) < 60_000);
 });
 
+test('com git, vale o commit desta pasta, não o de um repositório acima', () => {
+  const env = { PATH: process.env.PATH };
+  const git = (dir, ...args) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { cwd: dir, encoding: 'utf8' }).trim();
+  git(work, 'init', '-q');
+  git(work, 'commit', '-q', '--allow-empty', '-m', 'acima');
+  assert.equal(build('dentro-de-outro', { env }).revision, 'unknown');
+  // Numa worktree, .git é um arquivo: só o git sabe ler
+  let commit;
+  const worktree = build('worktree', { env, prepare: (dir) => {
+    git(work, 'worktree', 'add', '-q', '--detach', join(work, 'wt'));
+    cpSync(join(work, 'wt', '.git'), join(dir, '.git'));
+    commit = git(work, 'rev-parse', 'HEAD');
+  } });
+  assert.equal(worktree.revision, commit.slice(0, 7));
+});
+
+test('npm run build gravou a hora deste build', () => {
+  assert.match(BUILD_INFO.time, /^20/);
+});
+
 test('/health e /configure mostram a versão; no modo privado, só com a chave', async () => {
   const app = setupRoutes();
   const health = async (url = '/health') => (await app.inject({ url })).json();
   try {
     assert.deepEqual((await health()).build, BUILD_INFO);
     const page = await app.inject({ url: '/configure' });
-    assert.ok(page.body.includes(`Versão ${BUILD_INFO.revision}`));
+    assert.ok(page.body.includes(`Versão ${BUILD_INFO.revision}, montada em ${BUILD_INFO.time.slice(0, 16).replace('T', ' ')} UTC`));
 
     process.env.ADDON_ACCESS_KEY = KEY;
     process.env.TORBOX_TOKEN = 'token-falso';

@@ -4,11 +4,13 @@
  * (a imagem alpine não tem), dos arquivos de .git. Sem nenhum, "unknown".
  */
 import { execFileSync } from 'child_process';
-import { readFileSync, writeFileSync } from 'fs';
+import { existsSync, readFileSync, writeFileSync } from 'fs';
 import { join } from 'path';
 import { BUILD_INFO_FILE, shortCommit } from '../utils/build-info.js';
 
 function fromGit(): string | undefined {
+  // Sem .git aqui, o git responderia pelo repositório de uma pasta acima
+  if (!existsSync('.git')) return undefined;
   try {
     return shortCommit(execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }));
   } catch {
