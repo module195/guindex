@@ -39,6 +39,25 @@ test('torrent já na conta é reaproveitado sem createtorrent', async () => {
   assert.equal(result.url, 'https://cdn.example/41.mkv');
 });
 
+// O link que o TorBox dá enquanto ainda baixa é um vídeo de espera: não pode
+// contar como pronto, senão o /resolve guarda e repete a espera no lugar do filme.
+test('link de vídeo de espera não conta como pronto', async () => {
+  const hash = 'f'.repeat(40);
+  torbox.intercept({ path: isList, method: 'GET' }).reply(200, { success: true, data: [{ id: 71, hash }] });
+  torbox
+    .intercept({ path: (p) => isInfo(p) && query({ path: p }).get('id') === '71', method: 'GET' })
+    .reply(200, { success: true, data: { id: 71, download_present: true, files } })
+    .persist();
+  torbox
+    .intercept({ path: (p) => p.startsWith('/v1/api/torrents/requestdl') && query({ path: p }).get('torrent_id') === '71', method: 'GET' })
+    .reply(200, { success: true, data: 'https://cdn.example/placeholder/downloading.mp4' })
+    .persist();
+
+  const result = await new TorboxService('token-espera').processMagnetToDirectUrl(`magnet:?xt=urn:btih:${hash}`);
+  assert.equal(result.url, 'https://cdn.example/placeholder/downloading.mp4');
+  assert.equal(result.ready, false);
+});
+
 test('hash fora da conta cria o torrent uma vez; o play seguinte reaproveita', async () => {
   const hash = 'd'.repeat(40);
   let created = 0;
