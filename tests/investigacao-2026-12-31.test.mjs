@@ -251,3 +251,9 @@ test('entrada nula nos vídeos do Cinemeta não derruba a busca nem o próximo e
   assert.equal(parser.absoluteEpisode(meta, 1, 2), 2);
   assert.equal(nextEpisodeId('tt7777777:1:1'), 'tt7777777:1:2');
 });
+
+// ---------- torrent-indexer ----------
+test('entrada nula na resposta do torrent-indexer não derruba a busca', () => {
+  const good = { title: 'Night of the Living Dead 1968', info_hash: HASH };
+  assert.deepEqual(new TorrentParser().normalizeTorrentPayload({ results: [null, 5, 'x', good] }), [good]);
+});

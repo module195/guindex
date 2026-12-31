@@ -2503,15 +2503,17 @@ export class TorrentParser {
       }
     }
 
+    // Uma entrada nula ou que não é objeto derrubava a busca inteira
+    items = items.filter((item) => Boolean(item) && typeof item === 'object');
+
     // Títulos vêm de sites raspados (via torrent-indexer). Sem teto, um título
     // de centenas de KB travava o event loop nas regexes de limpeza (auditoria 18/11).
     for (const item of items) {
-      if (item && typeof item === 'object') capTorrentTextFields(item as Record<string, unknown>);
+      capTorrentTextFields(item as Record<string, unknown>);
     }
 
     // ── Bypass Adware / Decodificador Base64 (BLUDV) ──
     for (const item of items) {
-      if (!item) continue;
       const rec = item as Record<string, unknown>;
       const url = typeof rec.url === 'string' ? rec.url : (typeof rec.link === 'string' ? rec.link : undefined);
       const magnet = rec.magnet;
