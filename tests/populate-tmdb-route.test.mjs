@@ -44,7 +44,7 @@ test('populate:tmdb busca em /indexers/multi com o IMDb e os títulos', async ()
 });
 
 test('populate:tmdb em que nenhuma busca funcionou sai com erro', async () => {
-  for (const indexer of ['{ body: { indexer_names: [] } }', '{ status: 502, body: {} }']) {
+  for (const indexer of ['{ body: { indexer_names: [] } }', '{ status: 502, body: {} }', "{ body: { results: [], calls: [{ indexer: 'a', state: 'error' }, { indexer: 'b', state: 'skipped' }] } }"]) {
     const { code, output } = await runScript('populate-tmdb', withOneMovie(indexer));
     assert.match(output, /0 de 1 buscas/);
     assert.equal(code, 1, output);

@@ -452,3 +452,21 @@ test('lista incompleta sem o arquivo que o RD bloqueou continua marcada como inc
   assert.equal(second.streams.length, 1);
   assert.equal(StreamController.cacheControlFor(second), 'no-store');
 });
+
+test('multi atrasado com torrent novo e a busca seguinte falha: a lista antiga sai, mas não fica no cliente', async () => {
+  const [old, other, late] = ['1a', '2b', '3c'].map((pair) => pair.repeat(20));
+  SourceService.fetchStreamsFromAllSources = async () => [stream('x', old), stream('y', other)];
+  RealDebridService.checkCachedInfoHashes = async () => new Set();
+  const controller = new StreamController();
+  const first = await controller.handleStreamRequest(rdArgs('tt1000042'));
+  assert.match(StreamController.cacheControlFor(first), /max-age=/);
+
+  notifyLateResults('movie', 'tt1000042', [late]);
+  SourceService.fetchStreamsFromAllSources = async () => {
+    noteIncompleteSearch('multi');
+    return [];
+  };
+  const second = await controller.handleStreamRequest(rdArgs('tt1000042'));
+  assert.equal(second.streams.length, 2);
+  assert.equal(StreamController.cacheControlFor(second), 'no-store');
+});

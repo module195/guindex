@@ -130,7 +130,11 @@ export class StreamController {
     for (const [key, entry] of [...StreamController.streamCache]) {
       if (!key.startsWith(prefix) || hasAllHashes(entry.sourceHashes, late)) continue;
       if (entry.response.streams.length === 0) StreamController.streamCache.delete(key);
-      else entry.outdated = true;
+      else {
+        entry.outdated = true;
+        // Se a busca nova falhar, é esta que sai: não pode ficar guardada no cliente
+        StreamController.outdatedResponses.add(entry.response);
+      }
     }
     const outdated = StreamController.outdatedRefreshes;
     for (const key of StreamController.streamRefreshInFlight.keys()) {

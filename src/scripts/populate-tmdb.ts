@@ -106,6 +106,8 @@ async function populateIndex() {
                 const data = await searchRes.json();
                 if (!Array.isArray(data?.results)) {
                   console.log(`  └─ ⚠️ Resposta sem "results" (rota errada ou torrent-indexer antigo?)`);
+                } else if (data.calls?.length > 0 && data.calls.every((call: { state?: string }) => call.state === 'error' || call.state === 'skipped')) {
+                  console.log(`  └─ ⚠️ Nenhum indexer respondeu`);
                 } else {
                   const count = typeof data.count === 'number' ? data.count : data.results.length;
                   console.log(`  └─ ✅ Sucesso! Encontrados e cacheados: ${count}`);
