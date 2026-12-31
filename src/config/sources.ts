@@ -50,6 +50,7 @@ const parseAddonSources = (): BaseSourceProvider[] => {
   const items = sourceList as AddonSourceConfig[];
   for (const entry of items) {
     if (!entry || typeof entry !== 'object') {
+      console.warn('[GuIndex] ⚠️ STREMIO_ADDON_SOURCES: entrada que não é objeto ignorada');
       continue;
     }
 
@@ -57,6 +58,7 @@ const parseAddonSources = (): BaseSourceProvider[] => {
     const name = typeof record.name === 'string' ? record.name.trim() : '';
     const url = typeof record.url === 'string' ? record.url.trim() : '';
     if (!name || !url) {
+      console.warn(`[GuIndex] ⚠️ STREMIO_ADDON_SOURCES: entrada sem "name" ou "url" ignorada (${name || url || 'vazia'})`);
       continue;
     }
 

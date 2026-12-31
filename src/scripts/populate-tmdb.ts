@@ -27,6 +27,7 @@ async function populateIndex() {
 
   if (!TMDB_API_KEY) {
     console.error(`[Populate] ❌ TMDB_API_KEY ausente. Abortando.`);
+    process.exitCode = 1;
     return;
   }
 

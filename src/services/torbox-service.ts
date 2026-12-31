@@ -384,12 +384,14 @@ export class TorboxService {
   // ---------- Magnet flow ----------
   async processMagnetToDirectUrl(magnet: string, context?: StreamContext): Promise<TorboxDirectResult> {
     try {
-      const torrent_id = await this.findOrCreateTorrent(magnet);
+      const { torrent_id, info: firstInfo } = await this.findOrCreateTorrent(magnet);
+      let knownInfo = firstInfo;
       const hash = magnetHexHash(magnet);
       const knownUncached = hash !== undefined && TorboxService.knownAvailability(hash) === false;
 
       const attempt = async () => {
-        const info = await this.client.getTorrent(torrent_id);
+        const info = knownInfo ?? await this.client.getTorrent(torrent_id);
+        knownInfo = undefined;
         console.debug('[TorBox] torrent state', {
           id: torrent_id,
           state: info.download_state,
@@ -478,8 +480,12 @@ export class TorboxService {
     }
   }
 
-  /** Usa o torrent que já está na conta com o mesmo hash; senão cria um novo. */
-  private async findOrCreateTorrent(magnet: string): Promise<number> {
+  /**
+   * Usa o torrent que já está na conta com o mesmo hash; senão cria um novo. A lista da
+   * conta vale por 2 min: o torrent apagado nesse meio-tempo é criado de novo, em vez de
+   * o play cair no vídeo de espera até a lista vencer.
+   */
+  private async findOrCreateTorrent(magnet: string): Promise<{ torrent_id: number; info?: TorboxTorrent }> {
     const hash = magnetHexHash(magnet);
     if (hash) {
       const existing = await TorboxService.loadAccount(this.token)
@@ -489,8 +495,18 @@ export class TorboxService {
           return undefined;
         });
       if (existing !== undefined) {
-        console.debug(`[TorBox] reusing torrent id=${existing} hash=${hash}`);
-        return existing;
+        const info = await this.client.getTorrent(existing).catch((error: unknown) => {
+          if (error instanceof DebridAuthError || !(error instanceof Error) || !error.message.startsWith('TorBox')) throw error;
+          console.warn(`[TorBox] torrent ${existing} da lista da conta não abriu: ${error.message}`);
+          return undefined;
+        });
+        // Id que não existe mais também volta como sucesso sem o torrent
+        if (typeof info?.id === 'number') {
+          console.debug(`[TorBox] reusing torrent id=${existing} hash=${hash}`);
+          return { torrent_id: existing, info };
+        }
+        console.info(`[TorBox] torrent ${existing} saiu da conta; criando de novo`);
+        TorboxService.accountTorrents.last(this.token)?.torrents.delete(hash);
       }
     }
 
@@ -500,7 +516,7 @@ export class TorboxService {
     }
     // "Minha TorBox" relê a conta na próxima abertura e mostra o filme recém-tocado
     TorboxService.outdatedLibraries.set(this.token, true);
-    return torrent_id;
+    return { torrent_id };
   }
 
   /**

@@ -25,7 +25,7 @@ let installed = false;
 export function installRequestIdLogs(): void {
   if (installed) return;
   installed = true;
-  for (const level of ['log', 'info', 'warn', 'error'] as const) {
+  for (const level of ['debug', 'log', 'info', 'warn', 'error'] as const) {
     const original = console[level].bind(console);
     console[level] = (...args: unknown[]) => {
       const id = trace.getStore();

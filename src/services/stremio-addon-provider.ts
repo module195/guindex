@@ -13,6 +13,7 @@ import {
   requestedEpisode,
   type DirectTitleInfo,
 } from './direct-link-stream.js';
+import { pathSegment } from '../utils/url-parts.js';
 import { readJsonCapped } from '../utils/read-capped.js';
 import { parsePositiveInt } from '../utils/env.js';
 import { TorrentParser, normalizeQuality } from './torrent-parser.js';
@@ -111,7 +112,7 @@ export class StremioAddonProvider extends BaseSourceProvider {
     _options?: SourceFetchOptions
   ): Promise<SourceStream[]> {
     const deadlineAt = Date.now() + ADDON_TIMEOUT_MS;
-    const url = `${this.baseUrl}/stream/${type}/${id}.json`;
+    const url = `${this.baseUrl}/stream/${pathSegment(type)}/${pathSegment(id)}.json`;
     const response = await request(url, {
       signal: AbortSignal.timeout(ADDON_TIMEOUT_MS),
       headersTimeout: ADDON_TIMEOUT_MS,
@@ -126,7 +127,7 @@ export class StremioAddonProvider extends BaseSourceProvider {
     const data = await readJsonCapped(response.body, ADDON_MAX_BODY_BYTES) as { streams?: unknown };
     const streams = Array.isArray(data?.streams) ? data.streams.slice(0, ADDON_MAX_STREAMS) : [];
 
-    const raw = streams.filter((stream): stream is SourceStream => !!stream && typeof stream === 'object');
+    const raw = streams.map(cleanAddonStream).filter((stream): stream is AddonStream => stream !== undefined);
     const normalized = raw.map((stream) => normalizeStream(stream, this.name));
     if (!this.direct || !normalized.some(isDirectLink)) return normalized;
 
@@ -160,12 +161,60 @@ export class StremioAddonProvider extends BaseSourceProvider {
   }
 }
 
-function normalizeStream(stream: SourceStream, providerLabel: string): SourceStream {
-  // `direct` e a marca de idioma são decididos aqui dentro, nunca pelo JSON do addon
-  const result: SourceStream = { ...stream, direct: undefined, filenameLanguageTag: undefined };
-  const hints = (stream as any)?.behaviorHints as
-    | { filename?: string; videoSize?: number; bingeGroup?: string; notWebReady?: boolean }
-    | undefined;
+type AddonStream = SourceStream & {
+  externalUrl?: string;
+  /** Idiomas declarados por alguns addons de link direto (direct-link-stream.ts) */
+  audioLanguages?: string[];
+  behaviorHints?: { filename?: string; videoSize?: number; bingeGroup?: string; notWebReady?: boolean };
+};
+
+/** Campos que o addon pode mandar, pelo tipo que o resto do código espera deles. */
+const ADDON_TEXT_FIELDS = [
+  'name', 'title', 'description', 'fileName', 'folderName', 'publishDate', 'detailUrl', 'source', 'indexer', 'indexerLabel',
+  'url', 'magnet', 'infoHash', 'quality', 'releaseGroup', 'videoQuality', 'audioQuality', 'duration', 'classification',
+  'externalUrl',
+] as const satisfies ReadonlyArray<keyof AddonStream>;
+const ADDON_NUMBER_FIELDS = ['fileIdx', 'size', 'seeders', 'folderSize', 'durationSeconds'] as const satisfies ReadonlyArray<keyof AddonStream>;
+const ADDON_LIST_FIELDS = ['languages', 'audioLanguages', 'trackers', 'genres', 'subtitles'] as const satisfies ReadonlyArray<keyof AddonStream>;
+
+/**
+ * Cópia do stream do addon só com os campos conhecidos e do tipo certo. Um `url` ou
+ * `fileName` numérico lançava erro no meio da montagem e esvaziava a lista inteira,
+ * também a das outras fontes. O que o GuIndex decide (cached, inLibrary, direct,
+ * context...) nunca vem do addon: `cached: true` punha o stream dele como pronto para tocar.
+ */
+function cleanAddonStream(value: unknown): AddonStream | undefined {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined;
+  const raw = value as Record<string, unknown>;
+  const text = (field: unknown) => (typeof field === 'string' ? field : undefined);
+  const number = (field: unknown) => (typeof field === 'number' && Number.isFinite(field) ? field : undefined);
+
+  const stream: Record<string, unknown> = {};
+  const keep = (field: string, clean: unknown) => {
+    if (clean !== undefined) stream[field] = clean;
+  };
+  for (const field of ADDON_TEXT_FIELDS) keep(field, text(raw[field]));
+  for (const field of ADDON_NUMBER_FIELDS) keep(field, number(raw[field]));
+  for (const field of ADDON_LIST_FIELDS) {
+    const list = raw[field];
+    if (Array.isArray(list)) keep(field, list.filter((item) => typeof item === 'string'));
+  }
+  const hints = raw.behaviorHints;
+  if (hints && typeof hints === 'object') {
+    const { filename, videoSize, bingeGroup, notWebReady } = hints as Record<string, unknown>;
+    stream.behaviorHints = {
+      filename: text(filename),
+      videoSize: number(videoSize),
+      bingeGroup: text(bingeGroup),
+      notWebReady: notWebReady === true,
+    };
+  }
+  return stream as AddonStream;
+}
+
+function normalizeStream(stream: AddonStream, providerLabel: string): SourceStream {
+  const { behaviorHints: hints, externalUrl, ...fields } = stream;
+  const result: SourceStream = fields;
 
   // collect lines early for filename detection
   let lines = collectLines(stream.title, stream.description, stream.name);
@@ -186,7 +235,7 @@ function normalizeStream(stream: SourceStream, providerLabel: string): SourceStr
     hints?.filename
   );
 
-  const detailUrl = pickDetailUrl((stream as any)?.externalUrl, result.detailUrl, result.url, lines);
+  const detailUrl = pickDetailUrl(externalUrl, result.detailUrl, result.url, lines);
   if (detailUrl) {
     result.detailUrl = detailUrl;
   }

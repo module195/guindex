@@ -8,14 +8,14 @@ import type { AddonManifest } from '../models/config-model.js';
 import { ConfigService } from '../services/config-service.js';
 import { createHash } from 'crypto';
 import { readFileSync } from 'fs';
-import path from 'path';
+import { publicFile } from '../utils/public-dir.js';
 
 /**
  * URL de um script de public/ com a versão (hash do conteúdo). O estático tem
  * cache de 1 dia, então a URL precisa mudar quando o arquivo muda.
  */
 function versionedScriptUrl(name: string): string {
-  const file = path.resolve('public', name);
+  const file = publicFile(name);
   try {
     const hash = createHash('sha256').update(readFileSync(file)).digest('hex').slice(0, 12);
     return `/${name}?v=${hash}`;
@@ -147,12 +147,12 @@ export class ConfigController {
   <meta property="og:title" content="GuIndex - Configuração do addon Stremio">
   <meta property="og:description" content="Painel oficial do GuIndex para configurar token, gerar manifest e instalar no Stremio.">
   <meta property="og:type" content="website">
-  <meta property="og:url" content="${baseUrl}/configure">
-  <meta property="og:image" content="${baseUrl}/logo.png">
+  <meta property="og:url" content="${escapeHtml(baseUrl)}/configure">
+  <meta property="og:image" content="${escapeHtml(baseUrl)}/logo.png">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="GuIndex - Configuração do addon">
   <meta name="twitter:description" content="Configure e instale o GuIndex no Stremio.">
-  <meta name="twitter:image" content="${baseUrl}/logo.png">
+  <meta name="twitter:image" content="${escapeHtml(baseUrl)}/logo.png">
   <meta name="theme-color" content="#10b981">
   <meta name="referrer" content="no-referrer">
   <link rel="icon" type="image/jpeg" href="/logo-144.jpg">

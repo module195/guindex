@@ -22,6 +22,7 @@ import { BoundedMap } from '../utils/bounded-map.js';
 import { TokenCache } from '../utils/token-cache.js';
 import { debridApiToken } from './access-key.js';
 import { magnetHexHash } from '../utils/btih.js';
+import { readJsonCapped, readTextCapped } from '../utils/read-capped.js';
 import { parseNonNegativeInt } from '../utils/env.js';
 import { selectBestFile } from './file-selection.js';
 
@@ -34,6 +35,8 @@ interface AccountTorrent {
 // ── Constants ────────────────────────────────────────────────────────────────
 const API_BASE = 'https://api.real-debrid.com/rest/1.0';
 const REQUEST_TIMEOUT_MS = 15_000;
+/** Teto da resposta do RD: a lista da conta é a maior delas. */
+const MAX_BODY_BYTES = 64 * 1024 * 1024;
 /** Esperas entre consultas enquanto o RD converte o magnet (~6 s no total). */
 const RD_CONVERSION_POLL_DELAYS_MS = [500, 1000, 1500, 1500, 1500];
 /** Esperas entre consultas depois do selectFiles (5 s no total, como a espera fixa de antes). */
@@ -146,11 +149,11 @@ export class RealDebridService {
     });
 
     if (response.statusCode >= 400) {
-      const body = await response.body.text().catch(() => '');
+      const body = await readTextCapped(response.body, MAX_BODY_BYTES).catch(() => '');
       throw realDebridError('Failed to add magnet', response.statusCode, body);
     }
 
-    return await response.body.json() as MagnetResponse;
+    return await readJsonCapped(response.body, MAX_BODY_BYTES) as MagnetResponse;
   }
 
   async selectFiles(torrentId: string, fileIds: string): Promise<void> {
@@ -170,9 +173,11 @@ export class RealDebridService {
     });
 
     if (response.statusCode >= 400) {
-      const body = await response.body.text().catch(() => '');
+      const body = await readTextCapped(response.body, MAX_BODY_BYTES).catch(() => '');
       throw realDebridError('Failed to select files', response.statusCode, body);
     }
+    // Corpo não lido segura a conexão até o coletor de lixo
+    await response.body.dump();
   }
 
   async getTorrentInfo(torrentId: string): Promise<TorrentInfo> {
@@ -187,11 +192,11 @@ export class RealDebridService {
     });
 
     if (response.statusCode >= 400) {
-      const body = await response.body.text().catch(() => '');
+      const body = await readTextCapped(response.body, MAX_BODY_BYTES).catch(() => '');
       throw realDebridError('Failed to get torrent info', response.statusCode, body);
     }
 
-    return await response.body.json() as TorrentInfo;
+    return await readJsonCapped(response.body, MAX_BODY_BYTES) as TorrentInfo;
   }
 
   async unrestrictLink(link: string): Promise<UnrestrictResponse> {
@@ -211,11 +216,11 @@ export class RealDebridService {
     });
 
     if (response.statusCode >= 400) {
-      const body = await response.body.text().catch(() => '');
+      const body = await readTextCapped(response.body, MAX_BODY_BYTES).catch(() => '');
       throw realDebridError('Failed to unrestrict link', response.statusCode, body);
     }
 
-    return await response.body.json() as UnrestrictResponse;
+    return await readJsonCapped(response.body, MAX_BODY_BYTES) as UnrestrictResponse;
   }
 
   // ── Cache check (torrents já baixados na conta) ─────────────────────────
@@ -310,7 +315,7 @@ export class RealDebridService {
         }
         return undefined;
       } else {
-        const payload = (await response.body.json()) as unknown;
+        const payload = await readJsonCapped(response.body, MAX_BODY_BYTES);
         for (const entry of Array.isArray(payload) ? (payload as AccountTorrent[]) : []) {
           if (entry?.status === 'downloaded' && typeof entry.hash === 'string' && entry.hash) {
             torrents.set(entry.hash.toLowerCase(), typeof entry.id === 'string' ? entry.id : '');

@@ -1,6 +1,7 @@
 import { request } from 'undici';
 import { BoundedMap } from '../utils/bounded-map.js';
 import { parsePositiveInt, readEnv } from '../utils/env.js';
+import { readJsonCapped } from '../utils/read-capped.js';
 import { redactSecrets } from '../utils/redact-secrets.js';
 import {
   noteIncompleteSearch,
@@ -12,6 +13,8 @@ import type { TorrentParser } from './torrent-parser.js';
 // Tetos dos caches em memória (antes cresciam sem limite durante a vida do processo)
 const CINEMETA_CACHE_MAX_ENTRIES = 2000;
 const LOCALIZED_TITLE_CACHE_MAX_ENTRIES = 5000;
+/** Teto da resposta do Cinemeta e do TMDB (série longa no Cinemeta passa de 1 MB). */
+const METADATA_MAX_BODY_BYTES = 16 * 1024 * 1024;
 
 /**
  * Id do episódio seguinte ("tt0944947:1:10" → "tt0944947:2:1"), pelo metadado já em
@@ -107,10 +110,14 @@ export class TitleMetadata {
         return undefined;
       }
 
-      const payload = (await response.body.json()) as Record<string, unknown>;
+      const payload = (await readJsonCapped(response.body, METADATA_MAX_BODY_BYTES)) as Record<string, unknown>;
       const meta = payload?.meta ?? payload;
       if (meta && typeof meta === 'object') {
         const result = meta as CinemetaMeta;
+        // Quem lê `videos` conta com objetos: uma entrada nula derrubava a busca inteira
+        if (Array.isArray(result.videos)) {
+          result.videos = result.videos.filter((video) => Boolean(video) && typeof video === 'object');
+        }
         if (!forceFresh) {
           TitleMetadata.cinemetaCache.set(cacheKey, { data: result, ts: Date.now() });
         }
@@ -176,7 +183,7 @@ export class TitleMetadata {
         return this.cacheLocalizedTitleFailure(normalizedImdb, forceFresh);
       }
 
-      const payload = (await response.body.json()) as {
+      const payload = (await readJsonCapped(response.body, METADATA_MAX_BODY_BYTES)) as {
         movie_results?: Array<Record<string, unknown>>;
         tv_results?: Array<Record<string, unknown>>;
       };
