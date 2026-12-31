@@ -46,7 +46,6 @@ tmp-probe-provider.mjs
 tmp-*
 test-artifacts*
 
-.vercel
 .kiro
 # Claude Code: preferências locais não vão para o repo
 .claude/settings.local.json

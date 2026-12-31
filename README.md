@@ -14,7 +14,6 @@
 </p>
 
 <p align="center">
-  <a href="https://guindex-stremio.vercel.app">Instancia Publica</a> &bull;
   <a href="#instalacao">Instalacao</a> &bull;
   <a href="#arquitetura">Arquitetura</a> &bull;
   <a href="#infraestrutura-self-hosted">Infra Self-Hosted</a> &bull;
@@ -211,92 +210,9 @@ VPS (DigitalOcean 4vCPU / 8GB)
 └── FlareSolverr        (interno)            — bypass Cloudflare via Chrome headless
 ```
 
-### Docker Compose de referencia
+### Docker Compose
 
-```yaml
-services:
-  torrent-indexer:
-    # Este compose usa a imagem do projeto original. Os indexers da tabela acima são os do fork:
-    # para ter os mesmos, construa a imagem de module195/torrent-indexer
-    image: ghcr.io/felipemarinho97/torrent-indexer:latest
-    container_name: torrent-indexer
-    restart: unless-stopped
-    ports:
-      - '8090:7006'
-    environment:
-      - REQUEST_TIMEOUT_MILLISECONDS=8000
-      - FLARESOLVERR_ADDRESS=http://indexer-flaresolverr:8191
-      - FLARESOLVERR_TIMEOUT_SECONDS=30
-      - FLARESOLVERR_POOL_SIZE=4
-      - MEILISEARCH_ADDRESS=http://indexer-meilisearch:7700
-      - MEILISEARCH_KEY=SUA_CHAVE_MEILI
-      - REDIS_HOST=indexer-redis
-      - LOG_LEVEL=1
-      - LOG_FORMAT=json
-      - LONG_LIVED_CACHE_EXPIRATION=14d
-      - SHORT_LIVED_CACHE_EXPIRATION=2h
-      - FALLBACK_TITLE_ENABLED=true
-    deploy:
-      resources:
-        limits:
-          memory: 256M
-    networks:
-      - indexer-net
-
-  indexer-flaresolverr:
-    image: ghcr.io/flaresolverr/flaresolverr:latest
-    container_name: indexer-flaresolverr
-    restart: unless-stopped
-    environment:
-      - LOG_LEVEL=warn
-      - CAPTCHA_SOLVER=none
-      - TZ=America/Sao_Paulo
-    deploy:
-      resources:
-        limits:
-          memory: 1G
-    networks:
-      - indexer-net
-
-  indexer-meilisearch:
-    # versao fixa: o Meilisearch nao abre dados gravados por outra versao
-    image: getmeili/meilisearch:v1.60
-    container_name: indexer-meilisearch
-    restart: unless-stopped
-    environment:
-      - MEILI_MASTER_KEY=SUA_CHAVE_MEILI
-      - MEILI_ENV=production
-    volumes:
-      - meili_data:/meili_data
-    deploy:
-      resources:
-        limits:
-          memory: 512M
-    networks:
-      - indexer-net
-
-  indexer-redis:
-    image: redis:7-alpine
-    container_name: indexer-redis
-    restart: unless-stopped
-    command: redis-server --maxmemory 256mb --maxmemory-policy allkeys-lru
-    volumes:
-      - redis_data:/data
-    deploy:
-      resources:
-        limits:
-          memory: 384M
-    networks:
-      - indexer-net
-
-volumes:
-  meili_data:
-  redis_data:
-
-networks:
-  indexer-net:
-    name: indexer-net
-```
+Use o `docker-compose.yml` do [module195/torrent-indexer](https://github.com/module195/torrent-indexer): ele sobe o indexer, o Redis e o Meilisearch. O FlareSolverr so sobe com `--profile flaresolverr`.
 
 ### Otimizacoes aplicadas
 
@@ -314,11 +230,7 @@ Consulte o [README do torrent-indexer](https://github.com/felipemarinho97/torren
 
 ## Instalacao
 
-### Opcao 1: Instancia publica
-
-Acesse **[guindex-stremio.vercel.app](https://guindex-stremio.vercel.app)**, configure seu token e instale no Stremio.
-
-### Opcao 2: Docker (recomendado para self-host)
+### Opcao 1: Docker (recomendado para self-host)
 
 ```bash
 git clone https://github.com/module195/guindex.git
@@ -328,7 +240,7 @@ cp .env.example .env
 docker compose up -d
 ```
 
-### Opcao 3: Node.js manual
+### Opcao 2: Node.js manual
 
 ```bash
 git clone https://github.com/module195/guindex.git
@@ -340,7 +252,7 @@ npm run build
 npm start
 ```
 
-### Opcao 4: Cloud
+### Opcao 3: Cloud
 
 | Plataforma | Arquivo | Deploy |
 |-----------|---------|--------|
