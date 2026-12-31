@@ -44,10 +44,8 @@ temp/
 tmp-debug-provider.mjs
 tmp-probe-provider.mjs
 tmp-*
-tests/stremio-real-flow.test.mjs
 test-artifacts*
 
-.vercel
 .kiro
 # Claude Code: preferências locais não vão para o repo
 .claude/settings.local.json

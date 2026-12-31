@@ -14,7 +14,6 @@
 </p>
 
 <p align="center">
-  <a href="https://guindex-stremio.vercel.app">Instancia Publica</a> &bull;
   <a href="#instalacao">Instalacao</a> &bull;
   <a href="#arquitetura">Arquitetura</a> &bull;
   <a href="#infraestrutura-self-hosted">Infra Self-Hosted</a> &bull;
@@ -183,7 +182,7 @@ O script usa `MIDPATCH_MAX_MS` para falhar quando o retorno frio demora mais que
   <a href="https://github.com/felipemarinho97/torrent-indexer"><img src="https://img.shields.io/github/stars/felipemarinho97/torrent-indexer?style=for-the-badge&color=f59e0b&labelColor=111118&label=torrent-indexer%20stars" alt="torrent-indexer stars"></a>
 </p>
 
-O GuIndex usa uma **instancia self-hosted** do torrent-indexer rodando em VPS propria com Docker, junto com Meilisearch (cache de busca), Redis (cache de sessoes), e FlareSolverr (bypass Cloudflare).
+O GuIndex precisa de uma **instancia self-hosted** do [fork module195/torrent-indexer](https://github.com/module195/torrent-indexer), que tem os indexers da tabela acima. Veja [Infraestrutura Self-Hosted](#infraestrutura-self-hosted).
 
 ---
 
@@ -197,128 +196,26 @@ O GuIndex v2.2.0 introduziu scripts para popular e manter o banco de dados do Me
 
 ---
 
----
-
 ## Infraestrutura Self-Hosted
 
 ### Componentes
 
-```
-VPS (DigitalOcean 4vCPU / 8GB)
-├── torrent-indexer     (porta 8090 → 7006)  — scraper principal
-├── Meilisearch         (interno)            — cache de busca fulltext
-├── Redis               (interno)            — cache de sessoes/resultados
-└── FlareSolverr        (interno)            — bypass Cloudflare via Chrome headless
-```
+| Servico | Papel |
+|---------|-------|
+| torrent-indexer | Raspa os sites e responde ao GuIndex |
+| Meilisearch | Indice de busca (`/search`) |
+| Redis | Cache das paginas e das respostas |
+| FlareSolverr (opcional) | Passa pelo desafio do Cloudflare; nenhum indexer ativo precisa dele |
 
-### Docker Compose de referencia
+Use o `docker-compose.yml` do [module195/torrent-indexer](https://github.com/module195/torrent-indexer): ele sobe os tres primeiros e publica o indexer na porta 8080, entao o GuIndex usa `TORRENT_INDEXER_URL=http://<servidor>:8080`. O FlareSolverr so sobe com `--profile flaresolverr`.
 
-```yaml
-services:
-  torrent-indexer:
-    # Este compose usa a imagem do projeto original. Os indexers da tabela acima são os do fork:
-    # para ter os mesmos, construa a imagem de module195/torrent-indexer
-    image: ghcr.io/felipemarinho97/torrent-indexer:latest
-    container_name: torrent-indexer
-    restart: unless-stopped
-    ports:
-      - '8090:7006'
-    environment:
-      - REQUEST_TIMEOUT_MILLISECONDS=8000
-      - FLARESOLVERR_ADDRESS=http://indexer-flaresolverr:8191
-      - FLARESOLVERR_TIMEOUT_SECONDS=30
-      - FLARESOLVERR_POOL_SIZE=4
-      - MEILISEARCH_ADDRESS=http://indexer-meilisearch:7700
-      - MEILISEARCH_KEY=SUA_CHAVE_MEILI
-      - REDIS_HOST=indexer-redis
-      - LOG_LEVEL=1
-      - LOG_FORMAT=json
-      - LONG_LIVED_CACHE_EXPIRATION=14d
-      - SHORT_LIVED_CACHE_EXPIRATION=2h
-      - FALLBACK_TITLE_ENABLED=true
-    deploy:
-      resources:
-        limits:
-          memory: 256M
-    networks:
-      - indexer-net
-
-  indexer-flaresolverr:
-    image: ghcr.io/flaresolverr/flaresolverr:latest
-    container_name: indexer-flaresolverr
-    restart: unless-stopped
-    environment:
-      - LOG_LEVEL=warn
-      - CAPTCHA_SOLVER=none
-      - TZ=America/Sao_Paulo
-    deploy:
-      resources:
-        limits:
-          memory: 1G
-    networks:
-      - indexer-net
-
-  indexer-meilisearch:
-    # versao fixa: o Meilisearch nao abre dados gravados por outra versao
-    image: getmeili/meilisearch:v1.60
-    container_name: indexer-meilisearch
-    restart: unless-stopped
-    environment:
-      - MEILI_MASTER_KEY=SUA_CHAVE_MEILI
-      - MEILI_ENV=production
-    volumes:
-      - meili_data:/meili_data
-    deploy:
-      resources:
-        limits:
-          memory: 512M
-    networks:
-      - indexer-net
-
-  indexer-redis:
-    image: redis:7-alpine
-    container_name: indexer-redis
-    restart: unless-stopped
-    command: redis-server --maxmemory 256mb --maxmemory-policy allkeys-lru
-    volumes:
-      - redis_data:/data
-    deploy:
-      resources:
-        limits:
-          memory: 384M
-    networks:
-      - indexer-net
-
-volumes:
-  meili_data:
-  redis_data:
-
-networks:
-  indexer-net:
-    name: indexer-net
-```
-
-### Otimizacoes aplicadas
-
-| Parametro | Valor | Motivo |
-|-----------|-------|--------|
-| `REQUEST_TIMEOUT_MILLISECONDS` | `8000` | Backend aborta scraping apos 8s e retorna o que ja tem |
-| `FLARESOLVERR_POOL_SIZE` | `4` | 4 sessoes Chrome em vez de 12 (economiza ~1.5GB RAM) |
-| `FLARESOLVERR_TIMEOUT_SECONDS` | `30` | Nao trava em sites lentos |
-| Redis `maxmemory` | `256mb` | LRU eviction impede crescimento indefinido |
-| Memory limits | Por container | Impede que um servico derrube os outros |
-
-Consulte o [README do torrent-indexer](https://github.com/felipemarinho97/torrent-indexer) para mais detalhes sobre os sites suportados.
+Consulte o [README do torrent-indexer](https://github.com/module195/torrent-indexer) para mais detalhes sobre os sites suportados.
 
 ---
 
 ## Instalacao
 
-### Opcao 1: Instancia publica
-
-Acesse **[guindex-stremio.vercel.app](https://guindex-stremio.vercel.app)**, configure seu token e instale no Stremio.
-
-### Opcao 2: Docker (recomendado para self-host)
+### Opcao 1: Docker (recomendado para self-host)
 
 ```bash
 git clone https://github.com/module195/guindex.git
@@ -328,7 +225,7 @@ cp .env.example .env
 docker compose up -d
 ```
 
-### Opcao 3: Node.js manual
+### Opcao 2: Node.js manual
 
 ```bash
 git clone https://github.com/module195/guindex.git
@@ -340,7 +237,7 @@ npm run build
 npm start
 ```
 
-### Opcao 4: Cloud
+### Opcao 3: Cloud
 
 | Plataforma | Arquivo | Deploy |
 |-----------|---------|--------|
@@ -475,6 +372,7 @@ Com `ADDON_ACCESS_KEY` definido, a instancia so atende pedidos que levam a chave
 - Sem a chave, tudo responde 404: `/`, `/configure`, `/manifest.json`, `/stream`, `/resolve` e qualquer token de outra pessoa. So `/health`, os videos `/placeholder/downloading.mp4` e `/placeholder/token-invalido.mp4` e os arquivos da pagina ficam abertos.
 - Pagina de configuracao: `https://SEU-HOST/configure?key=<ADDON_ACCESS_KEY>`, ja com a chave no campo do token.
 - Diagnostico: `https://SEU-HOST/health?key=<ADDON_ACCESS_KEY>` mostra a saude e o cooldown de cada indexer, a idade do catalogo e o tamanho dos caches. Sem a chave, `/health` so responde `ok`.
+- Versao no ar: `/health` (com a chave no modo privado, sem chave fora dele) traz `build.revision` (commit) e `build.time`, e o rodape de `/configure` mostra os dois. O commit sai do `.git` na hora do build; se a sua plataforma nao o envia, passe `--build-arg GIT_SHA=<commit>`. Sem nenhum, aparece `unknown`.
 - Vazou um link? Troque `ADDON_ACCESS_KEY` e reinstale; o token do debrid continua secreto. `ALLOW_ENV_DEBRID_TOKEN` nao e necessario nesse modo.
 
 ### Perfil recomendado para VPS
@@ -483,8 +381,8 @@ Com `ADDON_ACCESS_KEY` definido, a instancia so atende pedidos que levam a chave
 # Conexao (aponte para sua instancia self-hosted)
 TORRENT_INDEXER_URL=http://127.0.0.1:8090
 
-# Exemplo para sua VPS/DigitalOcean
-# TORRENT_INDEXER_URL=http://guindex.duckdns.org:8090
+# Exemplo com o indexer noutro servidor
+# TORRENT_INDEXER_URL=http://indexer.example.com:8080
 
 # Busca e fallback
 TORRENT_INDEXER_ENABLE_FALLBACK=true

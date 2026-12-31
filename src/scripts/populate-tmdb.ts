@@ -106,6 +106,8 @@ async function populateIndex() {
                 const data = await searchRes.json();
                 if (!Array.isArray(data?.results)) {
                   console.log(`  └─ ⚠️ Resposta sem "results" (rota errada ou torrent-indexer antigo?)`);
+                } else if (data.calls?.length > 0 && data.calls.every((call: { state?: string }) => call.state === 'error' || call.state === 'skipped')) {
+                  console.log(`  └─ ⚠️ Nenhum indexer respondeu`);
                 } else {
                   const count = typeof data.count === 'number' ? data.count : data.results.length;
                   console.log(`  └─ ✅ Sucesso! Encontrados e cacheados: ${count}`);
@@ -128,6 +130,8 @@ async function populateIndex() {
   }
 
   console.log(`\n[Populate] 🎉 Finalizado! ${successQueries} de ${totalQueries} buscas concluídas com sucesso.`);
+  // Sem isto o agendador via como sucesso a rodada em que nada funcionou
+  if (successQueries === 0) process.exitCode = 1;
 }
 
 populateIndex();

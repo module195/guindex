@@ -130,7 +130,11 @@ export class StreamController {
     for (const [key, entry] of [...StreamController.streamCache]) {
       if (!key.startsWith(prefix) || hasAllHashes(entry.sourceHashes, late)) continue;
       if (entry.response.streams.length === 0) StreamController.streamCache.delete(key);
-      else entry.outdated = true;
+      else {
+        entry.outdated = true;
+        // Se a busca nova falhar, é esta que sai: não pode ficar guardada no cliente
+        StreamController.outdatedResponses.add(entry.response);
+      }
     }
     const outdated = StreamController.outdatedRefreshes;
     for (const key of StreamController.streamRefreshInFlight.keys()) {
@@ -264,6 +268,19 @@ export class StreamController {
     if (unairedAt) StreamController.unairedDates.set(response, unairedAt);
   }
 
+  /**
+   * Passa as marcas da busca para a resposta que toma o lugar de `from` (remontada com o
+   * selo do debrid, ou sem um arquivo bloqueado). Sem elas, uma lista incompleta passava
+   * por completa e ficava guardada no cliente.
+   */
+  private static inheritMarks(from: StreamResponse, to: StreamResponse): void {
+    const gaps = StreamController.searchGaps.get(from);
+    if (gaps) StreamController.searchGaps.set(to, gaps);
+    const unairedAt = StreamController.unairedDates.get(from);
+    if (unairedAt) StreamController.unairedDates.set(to, unairedAt);
+    if (StreamController.outdatedResponses.has(from)) StreamController.outdatedResponses.add(to);
+  }
+
   /** Alguma fonte de torrents falhou ou ficou de fora da busca. */
   private static searchFailed(response: StreamResponse): boolean {
     return (StreamController.searchGaps.get(response) ?? []).some((gap) => SERIOUS_GAPS.has(gap));
@@ -360,6 +377,7 @@ export class StreamController {
     try {
       this.applyKnownAvailability(sources);
       rebuilt = this.formatResponse(sources);
+      StreamController.inheritMarks(entry.response, rebuilt);
     } catch (error) {
       console.error(`[GuIndex] Falha ao remontar a resposta guardada: ${error instanceof Error ? error.message : error}`);
       return entry.response;
@@ -582,6 +600,7 @@ export class StreamController {
     if (streams.length === response.streams.length) return response;
     const filtered = { streams };
     if (StreamController.partialResponses.has(response)) StreamController.partialResponses.add(filtered);
+    StreamController.inheritMarks(response, filtered);
     return filtered;
   }
 

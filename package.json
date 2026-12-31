@@ -5,7 +5,7 @@
   "main": "dist/server.js",
   "scripts": {
     "dev": "tsx watch src/server.ts",
-    "build": "tsc -p tsconfig.json",
+    "build": "tsc -p tsconfig.json && node dist/scripts/write-build-info.js",
     "start": "node dist/server.js",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "lint": "eslint src",
@@ -32,7 +32,7 @@
   ],
   "author": "GuickerZ (https://github.com/GuickerZ)",
   "license": "MIT",
-  "homepage": "https://guindex-stremio.vercel.app",
+  "homepage": "https://github.com/module195/guindex#readme",
   "repository": {
     "type": "git",
     "url": "https://github.com/GuickerZ/guindex.git"

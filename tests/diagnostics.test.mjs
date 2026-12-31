@@ -82,7 +82,7 @@ test('X-GuIndex-Search: diz o que faltou, e o vazio limpo sai como negative no 2
 
 test('/health: igual sem a chave, detalhado com ela, e sem segredo', async () => {
   const basic = ['status', 'timestamp'];
-  assert.deepEqual(Object.keys((await app.inject({ url: '/health?key=' })).json()), basic);
+  assert.deepEqual(Object.keys((await app.inject({ url: '/health?key=' })).json()), [...basic, 'build']);
 
   process.env.ADDON_ACCESS_KEY = KEY;
   process.env.TORBOX_TOKEN = TOKEN;
