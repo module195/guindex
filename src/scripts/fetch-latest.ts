@@ -17,11 +17,13 @@ async function fetchLatestReleases() {
 
     if (indexers.length === 0) {
       console.log(`[FetchLatest] ⚠️ Nenhum indexer encontrado na API.`);
+      process.exitCode = 1;
       return;
     }
 
     console.log(`[FetchLatest] 📋 Encontrados ${indexers.length} indexers: ${indexers.join(', ')}`);
 
+    let pagesRead = 0;
     for (const indexer of indexers) {
       console.log(`\n[FetchLatest] 🔍 Processando indexer: ${indexer}`);
 
@@ -46,6 +48,7 @@ async function fetchLatestReleases() {
             break;
           }
 
+          pagesRead++;
           const count = Array.isArray(data) ? data.length : (data.results?.length || 0);
           console.log(`  └─ ✅ Página ${page}: ${count} resultados cacheados (${Date.now() - start}ms)`);
 
@@ -62,7 +65,8 @@ async function fetchLatestReleases() {
       }
     }
 
-    console.log(`\n[FetchLatest] 🎉 Indexação de lançamentos finalizada com sucesso!`);
+    if (pagesRead === 0) throw new Error('nenhuma página foi lida');
+    console.log(`\n[FetchLatest] 🎉 Indexação de lançamentos finalizada: ${pagesRead} páginas lidas.`);
   } catch (error) {
     console.error(`[FetchLatest] ❌ Falha geral:`, error instanceof Error ? error.message : String(error));
     // Sem isto o agendador via a falha como sucesso

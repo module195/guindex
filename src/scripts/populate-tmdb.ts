@@ -128,6 +128,8 @@ async function populateIndex() {
   }
 
   console.log(`\n[Populate] 🎉 Finalizado! ${successQueries} de ${totalQueries} buscas concluídas com sucesso.`);
+  // Sem isto o agendador via como sucesso a rodada em que nada funcionou
+  if (successQueries === 0) process.exitCode = 1;
 }
 
 populateIndex();
