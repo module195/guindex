@@ -5,6 +5,7 @@
 
 import { getGlobalDispatcher, interceptors, request, type Dispatcher } from 'undici';
 import { timeStep } from './playback-timing.js';
+import { readTextCapped } from '../utils/read-capped.js';
 import { debridApiToken } from './access-key.js';
 import { DebridAuthError } from '../models/debrid-model.js';
 
@@ -22,6 +23,9 @@ function torboxError(prefix: string, statusCode: number, body: string): Error {
   const refused = statusCode === 401 || /"error"\s*:\s*"(?:BAD_TOKEN|AUTH_ERROR|NO_AUTH)"/.test(body);
   return refused ? new DebridAuthError(message) : new Error(message);
 }
+
+/** Teto da resposta: a lista de uma conta com mil torrents, com os arquivos, passa de alguns MB. */
+const MAX_BODY_BYTES = 64 * 1024 * 1024;
 
 export type TorboxDownloadState =
   | 'downloading'
@@ -124,7 +128,7 @@ export class TorboxClient {
       headersTimeout: timeoutMs,
       bodyTimeout: timeoutMs
     });
-    const bodyText = await res.body.text();
+    const bodyText = await readTextCapped(res.body, MAX_BODY_BYTES);
 
     if (res.statusCode >= 400) {
       throw torboxError(`TorBox GET ${path}`, res.statusCode, bodyText);
@@ -155,7 +159,7 @@ export class TorboxClient {
       bodyTimeout: this.requestTimeout
     });
 
-    const bodyText = await res.body.text();
+    const bodyText = await readTextCapped(res.body, MAX_BODY_BYTES);
     if (res.statusCode >= 400) {
       throw torboxError(`TorBox POST ${path}`, res.statusCode, bodyText);
     }
@@ -264,8 +268,7 @@ export class TorboxClient {
       bodyTimeout: this.requestTimeout
     });
     const locationHeader = res.headers['location'];
-    const text = await res.body.text();
-    const bodyPreview = (text ?? '').slice(0, 200);
+    const text = await readTextCapped(res.body, MAX_BODY_BYTES);
 
     let parsedLink: string | undefined;
     if (text?.trim().startsWith('{')) {
@@ -279,26 +282,18 @@ export class TorboxClient {
           success: json?.success,
           error: json?.error,
           detail: json?.detail,
-          link: parsedLink
+          // Só se veio: o link é temporário, mas baixa o arquivo sem senha
+          hasLink: Boolean(parsedLink)
         });
-      } catch (e) {
-        console.debug(`[TorBox] ${label} JSON parse error`, e);
+      } catch {
+        console.debug(`[TorBox] ${label}: resposta não é JSON (${text.length} caracteres)`);
       }
     }
 
     const location = Array.isArray(locationHeader) ? locationHeader[0] : locationHeader;
     const linkCandidate = parsedLink || location || text?.trim();
-    console.debug(`[TorBox] ${label} raw`, {
-      status: res.statusCode,
-      [idParam]: id,
-      fileId: params.fileId,
-      location,
-      linkCandidate,
-      bodyPreview
-    });
-
     if (res.statusCode >= 400 || !linkCandidate) {
-      throw new Error(`TorBox ${label} failed: ${res.statusCode} ${bodyPreview}`);
+      throw new Error(`TorBox ${label} failed: ${res.statusCode} ${text.slice(0, 200)}`);
     }
     return this.normalizeLink(linkCandidate);
   }
@@ -310,7 +305,7 @@ export class TorboxClient {
       normalized = 'https:' + normalized;
     }
     if (!/^https?:\/\//i.test(normalized)) {
-      throw new Error(`Invalid link format from TorBox: ${normalized}`);
+      throw new Error(`Invalid link format from TorBox: ${normalized.slice(0, 200)}`);
     }
     return normalized;
   }

@@ -476,17 +476,6 @@ export class StreamService {
     return unique.join(' ');
   }
 
-  private static appendLanguageTag(value: string, tag: string): string {
-    if (!value) {
-      return value;
-    }
-    const marker = `[${tag}]`;
-    if (value.includes(marker)) {
-      return value;
-    }
-    return `${value} ${marker}`.trim();
-  }
-
   private static normalizeLanguageKey(value: string): string {
     return value
       .normalize('NFD')
@@ -544,34 +533,6 @@ export class StreamService {
     // Fallback: só o nome do release. Sinopse, URL e contexto da busca geravam falsos positivos.
     const releaseName = `${stream.fileName ?? ''} ${StreamService.pickFirstLine(stream.title) ?? ''}`;
     return StreamService.normalizeLanguages(detectReleaseLanguages(releaseName));
-  }
-
-  private static buildLanguageCodes(languages: string[]): string[] {
-    const hasPt = languages.some((l) => ['portuguese', 'brazilian', 'pt-br', 'ptbr', 'pt','dublado'].includes(StreamService.normalizeLanguageKey(l)));
-    const hasEn = languages.some((l) => ['english', 'eng', 'en'].includes(StreamService.normalizeLanguageKey(l)));
-    const hasEs = languages.some((l) => ['spanish', 'espanol', 'español', 'es'].includes(StreamService.normalizeLanguageKey(l)));
-    const hasFr = languages.some((l) => ['french', 'frances', 'fr'].includes(StreamService.normalizeLanguageKey(l)));
-    const hasIt = languages.some((l) => ['italian', 'italiano', 'it'].includes(StreamService.normalizeLanguageKey(l)));
-    const hasDe = languages.some((l) => ['german', 'alemao', 'de'].includes(StreamService.normalizeLanguageKey(l)));
-    const hasJa = languages.some((l) => ['japanese', 'japones', 'jp'].includes(StreamService.normalizeLanguageKey(l)));
-    const hasKo = languages.some((l) => ['korean', 'coreano', 'kr', 'ko'].includes(StreamService.normalizeLanguageKey(l)));
-    const hasZh = languages.some((l) => ['chinese', 'chines', 'zh', 'mandarin'].includes(StreamService.normalizeLanguageKey(l)));
-    const hasRu = languages.some((l) => ['russian', 'russo', 'ru'].includes(StreamService.normalizeLanguageKey(l)));
-    const hasHi = languages.some((l) => ['hindi', 'hi'].includes(StreamService.normalizeLanguageKey(l)));
-
-    const codes: string[] = [];
-    if (hasPt) codes.push('PT');
-    if (hasEn) codes.push('EN');
-    if (hasEs) codes.push('ES');
-    if (hasFr) codes.push('FR');
-    if (hasIt) codes.push('IT');
-    if (hasDe) codes.push('DE');
-    if (hasJa) codes.push('JA');
-    if (hasKo) codes.push('KO');
-    if (hasZh) codes.push('ZH');
-    if (hasRu) codes.push('RU');
-    if (hasHi) codes.push('HI');
-    return codes;
   }
 
   /**
@@ -693,99 +654,6 @@ export class StreamService {
     return lines[0];
   }
 
-  private static buildTorboxDescription(stream: SourceStream): string | undefined {
-    const lines: string[] = [];
-    const fileName = StreamService.pickDisplayFileName(stream);
-    if (fileName) {
-      lines.push(`File: ${fileName}`);
-    }
-
-    const titleLine = StreamService.pickFirstLine(stream.title);
-    if (titleLine && titleLine != fileName) {
-      lines.push(`Title: ${titleLine}`);
-    }
-
-    if (stream.quality) {
-      lines.push(`Quality: ${stream.quality}`);
-    }
-    if (stream.releaseGroup) {
-      lines.push(`Group: ${stream.releaseGroup}`);
-    }
-    if (stream.size != undefined) {
-      lines.push(`Size: ${StreamService.formatBytes(stream.size)}`);
-    }
-    if (stream.seeders != undefined) {
-      lines.push(`Seeders: ${Math.max(0, Math.floor(stream.seeders))}`);
-    }
-    if (Array.isArray(stream.languages) && stream.languages.length > 0) {
-      lines.push(`Languages: ${stream.languages.join(', ')}`);
-    }
-    if (stream.source) {
-      lines.push(`Source: ${stream.source}`);
-    }
-
-    const link = StreamService.sanitizeExternalUrl(stream.detailUrl ?? stream.url);
-    if (link) {
-      lines.push(`Link: ${link}`);
-    }
-
-    return lines.length > 0 ? lines.join('\n') : undefined;
-  }
-
-  private static formatBytes(bytes: number): string {
-    if (!Number.isFinite(bytes) || bytes <= 0) {
-      return '0 B';
-    }
-
-    const units = ['B', 'KB', 'MB', 'GB', 'TB'];
-    let size = bytes;
-    let unitIndex = 0;
-    while (size >= 1024 && unitIndex < units.length - 1) {
-      size /= 1024;
-      unitIndex += 1;
-    }
-    return `${size.toFixed(size >= 10 || unitIndex === 0 ? 0 : 1)} ${units[unitIndex]}`;
-  }
-
-  private static sanitizeExternalUrl(url?: string): string | undefined {
-    if (!url) {
-      return undefined;
-    }
-
-    const trimmed = url.trim();
-    if (!trimmed) {
-      return undefined;
-    }
-
-    if (!/^https?:\/\//i.test(trimmed)) {
-      return undefined;
-    }
-
-    try {
-      const parsed = new URL(trimmed);
-      const path = parsed.pathname.toLowerCase();
-      if (path.includes('/resolve') || path.includes('/playback')) {
-        return undefined;
-      }
-      if (parsed.searchParams.has('magnet') || parsed.searchParams.has('linkType')) {
-        return undefined;
-      }
-
-      for (const key of [...parsed.searchParams.keys()]) {
-        if (/token|apikey|api_key|rdtoken|tbtoken|torbox|realdebrid|debrid/i.test(key)) {
-          parsed.searchParams.delete(key);
-        }
-      }
-
-      parsed.username = '';
-      parsed.password = '';
-      parsed.protocol = 'https:';
-      return parsed.toString();
-    } catch {
-      return undefined;
-    }
-  }
-
   static encodeStreamContext(context?: StreamContext): string | undefined {
     if (!context) {
       return undefined;
@@ -826,6 +694,8 @@ export class StreamService {
     if (season !== undefined) context.season = season;
     const episode = toInt(input.episode);
     if (episode !== undefined) context.episode = episode;
+    const absoluteEpisode = toInt(input.absoluteEpisode);
+    if (absoluteEpisode !== undefined) context.absoluteEpisode = absoluteEpisode;
     const year = toInt(input.year);
     if (year !== undefined) context.year = year;
     const title = toText(input.title);

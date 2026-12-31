@@ -148,7 +148,7 @@ No boot, o GuIndex avisa no log (`⚠️ Prazos:`) quando uma combinacao de praz
 ## Como funciona hoje (resumo atualizado)
 
 - O servidor expõe endpoints Stremio compatíveis: `/manifest.json` e `/stream/:type/:id.json`.
-- O fluxo prioriza um fast-path de cache (`/search` no torrent-indexer) e recorre ao slow-path (`/indexers/{name}`) apenas quando necessário.
+- O fluxo consulta o cache (`/search`) e o `/indexers/multi` do torrent-indexer ao mesmo tempo, e só chama `/indexers/{name}` quando os dois vieram vazios.
 - Metadados são resolvidos via Cinemeta e enriquecidos com títulos localizados do TMDB (quando disponível) para melhorar recall em indexers BR.
 - A inferência de idioma combina campos estruturados (`stream.context`), `description`, `fileName` e `title` para detectar corretamente `Dual Audio` e marcar `Portuguese + English` quando apropriado.
 - Restrições e timeouts são configuráveis via variaveis de ambiente (ver seção Configuracao). O comportamento padrão tenta retornar resultados rápidos mas continua warming em background para popular o cache.
@@ -158,11 +158,9 @@ No boot, o GuIndex avisa no log (`⚠️ Prazos:`) quando uma combinacao de praz
 Inclui um utilitário `tests/midpatch-timings.mjs` que:
 
 - Verifica se o servidor local está ativo (`/health`) e inicia `dist/server.js` se necessario.
-- Faz requisições ao endpoint `/stream/:type/:id.json` para uma lista de filmes e series (configuravel) com query param `?_nocache=timestamp` para evitar respostas em cache.
+- Faz requisições ao endpoint `/stream/:type/:id.json` para uma lista de filmes e series (configuravel) com `?fresh=1`, que faz a busca sem usar a resposta guardada.
 - Mede tempo total da requisição, tempo até headers, numero de streams retornados e tamanho do payload.
 - Salva um JSON agregando resultados em `test-artifacts/midpatch-timings-<timestamp>.json`.
-
-- Nota: quando executado com `fresh=1` o midfetch aplica heurísticas de desempenho (ex.: pode excluir temporariamente indexers pesados como `bludv` e remover anos dos títulos) para reduzir latência do cold-path. Essas otimizações são aplicadas apenas em `fresh=1` e não alteram o comportamento padrão do slow-path.
 
 Como rodar (local):
 
@@ -170,12 +168,12 @@ Como rodar (local):
 # construa o projeto
 npm run build
 
-# execute o script de timing (vai iniciar o servidor se necessario)
-npm run test:midpatch
+# execute o script de timing (inicia o servidor se necessario, e o para no fim)
+node tests/midpatch-timings.mjs
 ```
 
-Ao terminar, confira `test-artifacts/` para o arquivo de resultados. Use a variavel de ambiente `MIDPATCH_IDS` para passar uma lista CSV de IDs (ex: `MIDPATCH_IDS="tt0111161:movie,tt0903747:series" npm run test:midpatch`).
-O teste chama o endpoint com `fresh=1` para ignorar caches locais e usa `MIDPATCH_MAX_MS` para falhar quando o retorno frio demora mais que o budget esperado (padrao: `15000`).
+Ao terminar, confira `test-artifacts/` para o arquivo de resultados. Use a variavel de ambiente `MIDPATCH_IDS` para passar uma lista CSV de IDs (ex: `MIDPATCH_IDS="tt0111161:movie,tt0903747:series" node tests/midpatch-timings.mjs`).
+O script usa `MIDPATCH_MAX_MS` para falhar quando o retorno frio demora mais que o budget esperado (padrao: `15000`).
 
 ## Torrent Indexer
 
@@ -261,7 +259,8 @@ services:
       - indexer-net
 
   indexer-meilisearch:
-    image: getmeili/meilisearch:latest
+    # versao fixa: o Meilisearch nao abre dados gravados por outra versao
+    image: getmeili/meilisearch:v1.60
     container_name: indexer-meilisearch
     restart: unless-stopped
     environment:
@@ -381,6 +380,8 @@ npm start
 | `TORRENT_INDEXER_DEBRID_MAX_WAIT_MS` | — (até o fim do orçamento) | Teto da espera do `/stream` pela consulta de cache do debrid; com o debrid lento, responde mais cedo, sem o selo. `0` não espera (usa só o que o cache de disponibilidade já sabe) |
 | `RD_BLOCKED_TTL_MS` | `86400000` (24 h) | Por quanto tempo um arquivo recusado pelo Real-Debrid (infringing_file) fica escondido; `0` desliga |
 | `STREAM_CACHE_TTL_MS` | `120000` (2 min) | Por quanto tempo a resposta do `/stream` sai do cache sem nova busca; `0` desliga o cache |
+| `STREAM_NEGATIVE_TTL_MS` | `45000` (45 s) | Por quanto tempo uma busca completa que não achou nada fica guardada (no máximo `STREAM_CACHE_TTL_MS`); `0` desliga |
+| `RD_ACCOUNT_TORRENTS_DISABLE_MS` | `600000` (10 min) | Depois de o Real-Debrid recusar o token na lista da conta, quanto tempo ficar sem pedir a lista com ele |
 | `STREAM_CACHE_STALE_MS` | `1800000` (30 min) | Até quando a resposta antiga ainda é entregue na hora enquanto uma busca nova roda em segundo plano |
 | `STREAM_REOPEN_WAIT_MS` | `3000` | Ao reabrir um título cuja lista saiu incompleta, quanto esperar pela busca nova antes de repetir a lista guardada |
 | `STREAM_PREFETCH_NEXT` | `true` | Busca o próximo episódio em segundo plano depois de responder um. `false` desliga |
@@ -398,6 +399,11 @@ npm start
 | `TORRENT_INDEXER_LATE_TEXT_MIN_MS` | `800` | Títulos (Cinemeta/TMDB) que chegam depois do `META_BUDGET` disparam as buscas por texto se sobrar pelo menos isto do prazo; senão a busca conta como incompleta e o vazio não vai para o cache negativo |
 | `TORRENT_INDEXER_MULTI_SETTLE_MS` | `3000` | A partir daqui, com pelo menos um torrent e um site só faltando, o `/indexers/multi` responde sem ele (`settle_ms`). Só vai quando é menor que o `deadline_ms` da chamada. Abaixo de ~2,5 s cortaria sites que respondem bem sem cache. `0` não manda: a busca volta a esperar até o prazo |
 | `TORRENT_INDEXER_MULTI_FOLLOWUP_DEADLINE_MS` | `15000` | Prazo da segunda chamada ao multi, em segundo plano, que busca só o site cortado pelo `settle_ms` |
+| `TORRENT_INDEXER_CACHE_MAX_QUERIES` | `8` | Quantas queries vão ao Meilisearch na Fase 1 |
+| `TORRENT_INDEXER_CACHE_TIMEOUT_MS` | `3000` | Prazo de cada chamada ao `/search` |
+| `TORRENT_INDEXER_PHASE3_MAX_QUERIES` | `3` | Quantas queries de texto a Fase 3 usa |
+| `TORRENT_INDEXER_COLLECT_PER_SOURCE` | `40` | Teto de torrents aproveitados de cada fonte |
+| `TORRENT_INDEXER_MAX_BODY_BYTES` | `8388608` (8 MB) | Teto do tamanho de uma resposta do torrent-indexer |
 
 #### Torrent Indexer — quando o cache basta
 
@@ -420,6 +426,8 @@ npm start
 |---|---|---|
 | `TORRENT_INDEXER_GLOBAL_QUEUE_CONCURRENCY` | `1` | Quantidade de raspagens em segundo plano simultaneas |
 | `TORRENT_INDEXER_GLOBAL_QUEUE_DELAY_MS` | `1500` | Tempo de descanso entre raspagens (ms) |
+| `TORRENT_INDEXER_GLOBAL_QUEUE_MAX` | `200` | Quantas raspagens podem esperar na fila |
+| `TORRENT_INDEXER_WARM_EXTRA_QUERIES` | `0` | Quantas queries a mais aquecer em segundo plano; `0` desliga |
 
 #### Torrent Indexer — cache
 
@@ -571,8 +579,6 @@ STREMIO_ADDON_SOURCES='[{"name":"Mico-Leão Dublado","url":"https://27a5b2bfe3c0
 | **Fastify** | Servidor HTTP |
 | **Node.js 24+** | Runtime |
 | **Undici** | Cliente HTTP para APIs debrid |
-| **Pino** | Logger estruturado |
-| **Zod** | Validacao de schemas |
 | **Docker** | Containerizacao |
 
 ### Estrutura do Projeto

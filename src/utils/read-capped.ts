@@ -4,10 +4,14 @@
  * de ler, descarta o resto e lança erro: respostas de serviços externos não
  * podem decidir quanto o processo aloca.
  */
-export async function readJsonCapped(
-  body: AsyncIterable<Uint8Array> & { destroy?: (err?: Error) => unknown },
-  maxBytes: number
-): Promise<unknown> {
+export async function readJsonCapped(body: CappedBody, maxBytes: number): Promise<unknown> {
+  return JSON.parse(await readTextCapped(body, maxBytes));
+}
+
+type CappedBody = AsyncIterable<Uint8Array> & { destroy?: (err?: Error) => unknown };
+
+/** O mesmo teto, sem interpretar o texto. */
+export async function readTextCapped(body: CappedBody, maxBytes: number): Promise<string> {
   const chunks: Uint8Array[] = [];
   let total = 0;
   for await (const chunk of body) {
@@ -18,5 +22,5 @@ export async function readJsonCapped(
     }
     chunks.push(chunk);
   }
-  return JSON.parse(Buffer.concat(chunks).toString('utf8'));
+  return Buffer.concat(chunks).toString('utf8');
 }

@@ -9,6 +9,8 @@ export interface StreamContext {
   title?: string;
   year?: number;
   episodeList?: number[];
+  /** Número corrido do episódio na série (anime), quando difere do número na temporada */
+  absoluteEpisode?: number;
 }
 export interface SourceStream {
   cached?: boolean;

@@ -316,8 +316,9 @@ export function notifyLateResults(type: string, id: string, hashes?: string[]): 
   for (const listener of lateResultsListeners) {
     try {
       listener(type, id, hashes);
-    } catch {
-      // um ouvinte com erro não impede os outros
+    } catch (error) {
+      // Um ouvinte com erro não impede os outros
+      console.error(`[GuIndex] aviso de resultado atrasado falhou (${type}/${id}): ${error instanceof Error ? error.message : String(error)}`);
     }
   }
 }

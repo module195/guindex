@@ -47,6 +47,11 @@ const FILE_FIELDS = [
   'name', 'title', 'fileName', 'rawFileName', 'folderName', 'folderSize', 'filenameLanguageTag', 'size', 'packSize', 'quality', 'context',
 ] as const satisfies ReadonlyArray<keyof SourceStream>;
 
+/** Número corrido do episódio na série, só quando difere do número na temporada. */
+function runningEpisode(context: MatchContext): number | undefined {
+  return context.absoluteEpisode === context.parsed.episode ? undefined : context.absoluteEpisode;
+}
+
 /** Pack cujo arquivo do episódio ainda está sem tamanho. */
 export function needsEpisodeSize(stream: SourceStream): boolean {
   return unsizedStreams.get(stream)?.episodeFile === true;
@@ -536,6 +541,9 @@ export class TorrentStreamBuilder {
     streamContext.episode = context.parsed.episode;
   }
 
+  const absoluteEpisode = isSeries ? runningEpisode(context) : undefined;
+  if (absoluteEpisode !== undefined) streamContext.absoluteEpisode = absoluteEpisode;
+
   if (context.episodeTitle) {
     streamContext.episodeTitle = context.episodeTitle;
   }
@@ -676,6 +684,7 @@ export class TorrentStreamBuilder {
       title: isMovie ? this.requestedTitle(torrent, context) : undefined,
       season: context.parsed.season,
       episode: context.parsed.episode,
+      absoluteEpisode: runningEpisode(context),
       episodeTitle: context.episodeTitle,
       year: isMovie
         ? context.releaseYear ?? this.parser.extractYear(torrent)

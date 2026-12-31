@@ -5,7 +5,6 @@
 
 import Fastify from 'fastify';
 import type { FastifyReply, FastifyRequest } from 'fastify';
-import path from 'path';
 import { ConfigController } from '../controllers/config-controller.js';
 import { StreamController, type SearchOrigin } from '../controllers/stream-controller.js';
 import { ConfigService } from '../services/config-service.js';
@@ -16,6 +15,8 @@ import { publicClientIp } from '../services/client-ip.js';
 import { addonAccessKey, isAccessKey, isPrivateMode, requestCarriesAccessKey } from '../services/access-key.js';
 import { TorboxService } from '../services/torbox-service.js';
 import { TorrentIndexerProvider } from '../services/torrent-indexer-provider.js';
+import { PUBLIC_DIR } from '../utils/public-dir.js';
+import { parseSingleValueQuery } from '../utils/url-parts.js';
 import { currentRequestId, newRequestId, runWithRequestId } from '../utils/request-trace.js';
 import {
   LIBRARY_CATALOG_ENABLED,
@@ -38,8 +39,11 @@ export function setupRoutes() {
   const config = ConfigService.loadConfig();
   // Atrás do proxy do Easypanel: req.ip vem do X-Forwarded-For, o IP do usuário
   // que o TorBox usa para escolher o CDN
-  const fastify = Fastify({ logger: false, trustProxy: true });
-
+  const fastify = Fastify({
+    logger: false,
+    trustProxy: true,
+    routerOptions: { querystringParser: parseSingleValueQuery }
+  });
 
   fastify.register(import('@fastify/cors'), {
     origin: true,
@@ -50,7 +54,7 @@ export function setupRoutes() {
   // com ?v=<hash do conteúdo> (config-controller), então deploy novo troca a URL.
   // O /configure segue no-store e sempre aponta para a versão atual.
   fastify.register(import('@fastify/static'), {
-    root: path.resolve('public'),
+    root: PUBLIC_DIR,
     maxAge: STATIC_MAX_AGE_MS
   });
 
@@ -122,13 +126,15 @@ export function setupRoutes() {
 
   const handleLibraryCatalog = async (req: FastifyRequest, reply: FastifyReply) => {
     const { provider = '', token = '', type, id, extra } = req.params as Record<string, string | undefined>;
+    // Cru: o Fastify já decodificou `extra`, e a busca "Tom & Jerry" acabaria no "&"
+    const rawExtra = extra === undefined ? undefined : /\/([^/?]*)\.json(?:\?|$)/.exec(req.url)?.[1];
     const tbToken = libraryToken(provider, token);
     if (!tbToken || type !== LIBRARY_TYPE || id !== LIBRARY_CATALOG_ID) {
       reply.send({ metas: [] });
       return;
     }
     try {
-      const metas = await fetchLibraryCatalog(tbToken, parseLibraryExtras(extra));
+      const metas = await fetchLibraryCatalog(tbToken, parseLibraryExtras(rawExtra ?? extra));
       reply.header('cache-control', LIBRARY_CACHE_CONTROL).send({ metas });
     } catch (error) {
       console.error(`[GuIndex] ❌ Catálogo Minha TorBox: ${error instanceof Error ? error.message : 'Unknown error'}`);

@@ -65,6 +65,8 @@ async function fetchLatestReleases() {
     console.log(`\n[FetchLatest] 🎉 Indexação de lançamentos finalizada com sucesso!`);
   } catch (error) {
     console.error(`[FetchLatest] ❌ Falha geral:`, error instanceof Error ? error.message : String(error));
+    // Sem isto o agendador via a falha como sucesso
+    process.exitCode = 1;
   }
 }
 
